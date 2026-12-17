@@ -1,0 +1,25 @@
+{
+  "name": "Biblioteca da Vida",
+  "short_name": "Biblioteca",
+  "description": "Acervo pessoal, estante visual, sorteador anti-monotonia e gerador de Stories.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f6f1ea",
+  "theme_color": "#f6f1ea",
+  "icons": [
+    {
+      "src": "https://img.icons8.com/color/192/books.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "https://img.icons8.com/color/512/books.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
