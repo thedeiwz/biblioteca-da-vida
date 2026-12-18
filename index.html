@@ -224,7 +224,18 @@
     .scanner-box.open { display: block; animation: fadeUp 0.2s ease; }
     #isbnReader { width: 100%; border-radius: 8px; overflow: hidden; }
     .scanner-hint {
-      color: #f6f1ea; font-size: 12px; margin: 8px 0 6px 0; opacity: 0.9;
+      color: #f6f1ea; font-size: 12px; margin: 8px 0 6px 0; opacity: 0.9; line-height: 1.35;
+    }
+    .scanner-controls {
+      display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 6px;
+    }
+    .scanner-ctrl-btn {
+      border: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.12);
+      color: #fdfaf5; border-radius: 99px; padding: 6px 12px;
+      font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .scanner-ctrl-btn.active {
+      background: var(--accent); border-color: var(--accent); color: #fff;
     }
 
     /* ================= BUSCA & EXPLORAÇÃO ================= */
@@ -826,7 +837,7 @@
     </div>
   </div>
 
-  <!-- ================= MODAL 2: NOVO LIVRO (+ CÂMERA ISBN & FOTO CAPA) ================= -->
+  <!-- ================= MODAL 2: NOVO LIVRO (+ CÂMERA ISBN TURBINADA & FOTO CAPA IA) ================= -->
   <div class="modal-backdrop" id="modalNovo" onclick="fecharSeFora(event, 'modalNovo')">
     <div class="modal-card">
       <button type="button" class="modal-close" onclick="fecharModal('modalNovo')">✕</button>
@@ -850,8 +861,13 @@
 
         <div class="scanner-box" id="scannerBox">
           <div id="isbnReader"></div>
-          <div class="scanner-hint">Aponte a câmera para o código de barras na contracapa</div>
-          <button type="button" class="btn-pill" style="padding:6px 14px; font-size:12px;" onclick="pararScannerIsbn()">✕ Fechar câmera</button>
+          <div class="scanner-hint" id="scannerHint">Mantenha o livro a ~20 cm da lente. Se borrar, toque em <strong>Zoom 2x</strong> ou <strong>Trocar lente</strong>.</div>
+          <div class="scanner-controls">
+            <button type="button" class="scanner-ctrl-btn" id="btnCamLente" style="display:none;" onclick="trocarLenteScanner()">🔄 Trocar lente</button>
+            <button type="button" class="scanner-ctrl-btn" id="btnCamZoom" style="display:none;" onclick="toggleZoomScanner()">🔍 Zoom 2x</button>
+            <button type="button" class="scanner-ctrl-btn" id="btnCamLuz" style="display:none;" onclick="toggleLuzScanner()">🔦 Luz</button>
+            <button type="button" class="scanner-ctrl-btn" onclick="pararScannerIsbn()">✕ Fechar</button>
+          </div>
         </div>
 
         <div id="novoResultados" class="api-results"></div>
@@ -1810,10 +1826,14 @@
       } catch (e) { showToast('❌ ' + e.message); }
     }
 
-    /* ================= NOVO LIVRO + ETAPA 4 (SCANNER ISBN & FOTO IA) ================= */
+    /* ================= NOVO LIVRO + ETAPA 4 (SCANNER TURBINADO & FOTO IA) ================= */
     let html5QrScanner = null;
     let scannerAtivo = false;
     let scannerTravado = false;
+    let camerasDisponiveis = [];
+    let cameraIdxAtual = 0;
+    let zoomAtivo = false;
+    let luzAtiva = false;
 
     function abrirModalNovo() {
       pararScannerIsbn();
@@ -1827,6 +1847,126 @@
       abrirModal('modalNovo');
     }
 
+    function getTrackVideoScanner() {
+      const vid = document.querySelector('#isbnReader video');
+      if (!vid || !vid.srcObject) return null;
+      const tracks = vid.srcObject.getVideoTracks();
+      return tracks && tracks.length ? tracks[0] : null;
+    }
+
+    async function aplicarOtimizacoesLente() {
+      const track = getTrackVideoScanner();
+      const btnZoom = document.getElementById('btnCamZoom');
+      const btnLuz = document.getElementById('btnCamLuz');
+      btnZoom.style.display = 'none';
+      btnLuz.style.display = 'none';
+      zoomAtivo = false;
+      luzAtiva = false;
+      btnZoom.classList.remove('active');
+      btnLuz.classList.remove('active');
+
+      if (!track) return;
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+
+      // Tenta forçar Full HD + foco contínuo automático
+      try {
+        const adv = [];
+        if (caps.focusMode && caps.focusMode.includes('continuous')) adv.push({ focusMode: 'continuous' });
+        await track.applyConstraints({
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          advanced: adv.length ? adv : undefined
+        });
+      } catch (e) {}
+
+      if (caps.zoom && caps.zoom.max > 1.2) {
+        btnZoom.style.display = 'inline-block';
+      }
+      if (caps.torch) {
+        btnLuz.style.display = 'inline-block';
+      }
+    }
+
+    async function toggleZoomScanner() {
+      const track = getTrackVideoScanner();
+      if (!track || !track.getCapabilities) return;
+      const caps = track.getCapabilities();
+      if (!caps.zoom) return;
+
+      zoomAtivo = !zoomAtivo;
+      const alvo = zoomAtivo ? Math.min(2.2, caps.zoom.max) : Math.max(1, caps.zoom.min || 1);
+      try {
+        await track.applyConstraints({ advanced: [{ zoom: alvo }] });
+        const btn = document.getElementById('btnCamZoom');
+        btn.classList.toggle('active', zoomAtivo);
+        btn.textContent = zoomAtivo ? '🔍 Zoom 1x' : '🔍 Zoom 2x';
+      } catch (e) {
+        zoomAtivo = !zoomAtivo;
+      }
+    }
+
+    async function toggleLuzScanner() {
+      const track = getTrackVideoScanner();
+      if (!track) return;
+      luzAtiva = !luzAtiva;
+      try {
+        await track.applyConstraints({ advanced: [{ torch: luzAtiva }] });
+        document.getElementById('btnCamLuz').classList.toggle('active', luzAtiva);
+      } catch (e) {
+        luzAtiva = !luzAtiva;
+      }
+    }
+
+    async function iniciarCameraNoIndice(idx) {
+      const status = document.getElementById('novoBuscaStatus');
+      const formatos = typeof Html5QrcodeSupportedFormats !== 'undefined'
+        ? [Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8, Html5QrcodeSupportedFormats.UPC_A]
+        : undefined;
+
+      html5QrScanner = new Html5Qrcode('isbnReader', {
+        formatsToSupport: formatos,
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        verbose: false
+      });
+
+      const alvoCam = (camerasDisponiveis.length && camerasDisponiveis[idx])
+        ? camerasDisponiveis[idx].id
+        : { facingMode: 'environment' };
+
+      const configScan = {
+        fps: 12,
+        qrbox: function(vw, vh) {
+          return {
+            width: Math.min(300, Math.round(vw * 0.86)),
+            height: Math.min(130, Math.round(vh * 0.36))
+          };
+        }
+      };
+
+      await html5QrScanner.start(
+        alvoCam,
+        configScan,
+        async function(decodedText) {
+          if (scannerTravado) return;
+          const limpo = String(decodedText || '').replace(/[^0-9Xx]/g, '');
+          if (limpo.length < 10) return;
+          scannerTravado = true;
+          if (navigator.vibrate) navigator.vibrate(100);
+          document.getElementById('novoBuscaCampo').value = limpo;
+          await pararScannerIsbn();
+          showToast('📷 ISBN lido: ' + limpo);
+          buscarLivroNovoWeb();
+        },
+        function() {}
+      );
+
+      scannerAtivo = true;
+      document.getElementById('btnScanIsbn').textContent = '⏹️ Parar Câmera';
+      const nomeCam = (camerasDisponiveis[idx] && camerasDisponiveis[idx].label) ? camerasDisponiveis[idx].label : '';
+      status.textContent = nomeCam ? ('lente: ' + nomeCam.slice(0, 26)) : 'aponte para o código de barras';
+      setTimeout(aplicarOtimizacoesLente, 350);
+    }
+
     async function toggleScannerIsbn() {
       if (scannerAtivo) {
         await pararScannerIsbn();
@@ -1836,6 +1976,7 @@
         showToast('❌ Biblioteca da câmera não carregou.');
         return;
       }
+
       const box = document.getElementById('scannerBox');
       const status = document.getElementById('novoBuscaStatus');
       box.classList.add('open');
@@ -1843,34 +1984,41 @@
       scannerTravado = false;
 
       try {
-        html5QrScanner = new Html5Qrcode('isbnReader');
-        const formatos = typeof Html5QrcodeSupportedFormats !== 'undefined'
-          ? [Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8, Html5QrcodeSupportedFormats.UPC_A]
-          : undefined;
+        // Lista todas as câmeras e prioriza as traseiras (lente principal primeiro)
+        try {
+          const todas = await Html5Qrcode.getCameras();
+          if (todas && todas.length) {
+            const traseiras = todas.filter(c => /back|rear|traseir|environment/i.test(c.label || ''));
+            const outras = todas.filter(c => !traseiras.includes(c));
+            camerasDisponiveis = traseiras.concat(outras);
+            cameraIdxAtual = 0;
+            document.getElementById('btnCamLente').style.display = camerasDisponiveis.length > 1 ? 'inline-block' : 'none';
+          }
+        } catch (e) {
+          camerasDisponiveis = [];
+        }
 
-        await html5QrScanner.start(
-          { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 250, height: 120 }, formatsToSupport: formatos },
-          async function(decodedText) {
-            if (scannerTravado) return;
-            const limpo = String(decodedText || '').replace(/[^0-9Xx]/g, '');
-            if (limpo.length < 10) return;
-            scannerTravado = true;
-            if (navigator.vibrate) navigator.vibrate(100);
-            document.getElementById('novoBuscaCampo').value = limpo;
-            await pararScannerIsbn();
-            showToast('📷 ISBN lido: ' + limpo);
-            buscarLivroNovoWeb();
-          },
-          function() {}
-        );
-        scannerAtivo = true;
-        document.getElementById('btnScanIsbn').textContent = '⏹️ Parar Câmera';
-        status.textContent = 'aponte para o código de barras';
+        await iniciarCameraNoIndice(cameraIdxAtual);
       } catch (err) {
         box.classList.remove('open');
         status.textContent = 'câmera indisponível';
         showToast('❌ Não foi possível abrir a câmera: ' + (err.message || err));
+      }
+    }
+
+    async function trocarLenteScanner() {
+      if (camerasDisponiveis.length < 2) return;
+      cameraIdxAtual = (cameraIdxAtual + 1) % camerasDisponiveis.length;
+      if (html5QrScanner && scannerAtivo) {
+        try { await html5QrScanner.stop(); html5QrScanner.clear(); } catch (e) {}
+        html5QrScanner = null;
+        scannerAtivo = false;
+      }
+      try {
+        await iniciarCameraNoIndice(cameraIdxAtual);
+        showToast('🔄 Lente ' + (cameraIdxAtual + 1) + ' de ' + camerasDisponiveis.length);
+      } catch (err) {
+        showToast('❌ Falha ao trocar lente: ' + (err.message || err));
       }
     }
 
@@ -1888,6 +2036,8 @@
       }
       scannerAtivo = false;
       scannerTravado = false;
+      zoomAtivo = false;
+      luzAtiva = false;
     }
 
     function comprimirImagemParaIA(file, maxDim) {
@@ -2287,7 +2437,6 @@
         [pr, 'Recomendaria', cr.length + ' com veredito'], [pl, 'Releria', lidos.filter(l => l.bibVida).length + ' na Bib. Vida']
       ].map(k => '<div class="kpi-card"><div class="kpi-val">' + k[0] + '</div><div class="kpi-lbl">' + k[1] + '</div><div class="kpi-sub">' + k[2] + '</div></div>').join('');
 
-      // SIDE QUEST: Leituras por mês (Jan–Dez)
       destruirGrafico('chMensal');
       const mesesLabels = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
       const contMes = new Array(12).fill(0);
