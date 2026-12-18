@@ -11,6 +11,7 @@
   <link rel="icon" type="image/png" href="https://img.icons8.com/color/192/books.png">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&family=Caudex:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <style>
     :root {
       --bg: #f6f1ea;
@@ -130,7 +131,7 @@
     }
     .stat-detail { font-size: 11.5px; color: var(--accent); margin-top: 2px; font-weight: 500; }
 
-    /* ================= ETAPA 2: PAINEL LENDO AGORA & PROGRESSO ================= */
+    /* ================= PAINEL LENDO AGORA & PROGRESSO ================= */
     .reading-now-wrap {
       max-width: 1240px; margin: 0 auto;
       padding: 18px 24px 6px 24px;
@@ -138,31 +139,18 @@
     }
     .reading-now-wrap.open { display: block; animation: fadeUp 0.25s ease; }
 
-    .rn-header {
-      display: flex; justify-content: space-between; align-items: baseline;
-      margin-bottom: 12px;
-    }
-    .rn-title {
-      font-family: 'Playfair Display', serif; font-size: 20px; font-weight: 700;
-      display: flex; align-items: center; gap: 8px;
-    }
-    .rn-grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
-      gap: 14px;
-    }
+    .rn-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+    .rn-title { font-family: 'Playfair Display', serif; font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .rn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
     .rn-card {
       background: var(--paper); border: 1px solid var(--line);
-      border-radius: 14px; padding: 14px;
-      display: flex; gap: 14px; align-items: stretch;
-      box-shadow: 0 4px 14px rgba(36,31,27,0.05);
-      transition: transform 0.16s, box-shadow 0.16s;
+      border-radius: 14px; padding: 14px; display: flex; gap: 14px; align-items: stretch;
+      box-shadow: 0 4px 14px rgba(36,31,27,0.05); transition: transform 0.16s, box-shadow 0.16s;
     }
     .rn-card:hover { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(36,31,27,0.09); }
-
     .rn-cover {
       width: 68px; height: 102px; border-radius: 7px; object-fit: cover;
-      background: #e9e0d5; border: 1px solid var(--line);
-      flex-shrink: 0; cursor: pointer;
+      background: #e9e0d5; border: 1px solid var(--line); flex-shrink: 0; cursor: pointer;
     }
     .rn-cover-fallback {
       width: 68px; height: 102px; border-radius: 7px; flex-shrink: 0; cursor: pointer;
@@ -172,30 +160,21 @@
     }
     .rn-body { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
     .rn-book-title {
-      font-family: 'Playfair Display', serif; font-size: 16px; font-weight: 700;
-      line-height: 1.2; cursor: pointer;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      font-family: 'Playfair Display', serif; font-size: 16px; font-weight: 700; line-height: 1.2;
+      cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .rn-book-title:hover { color: var(--accent); }
     .rn-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
-
     .rn-prog-block { margin: 10px 0; }
-    .rn-prog-labels {
-      display: flex; justify-content: space-between; align-items: baseline;
-      font-size: 11.5px; margin-bottom: 5px;
-    }
+    .rn-prog-labels { display: flex; justify-content: space-between; align-items: baseline; font-size: 11.5px; margin-bottom: 5px; }
     .rn-prog-main { font-weight: 700; color: var(--ink); }
     .rn-prog-pct { font-weight: 700; color: var(--accent); }
-    .rn-bar-track {
-      width: 100%; height: 8px; border-radius: 99px;
-      background: #e8dfd4; overflow: hidden;
-    }
+    .rn-bar-track { width: 100%; height: 8px; border-radius: 99px; background: #e8dfd4; overflow: hidden; }
     .rn-bar-fill {
       height: 100%; border-radius: 99px;
       background: linear-gradient(90deg, var(--accent) 0%, var(--gold) 100%);
       transition: width 0.45s cubic-bezier(0.2, 0.85, 0.25, 1);
     }
-
     .rn-actions { display: flex; gap: 7px; }
     .rn-btn {
       flex: 1; border: 1px solid #d8cdc0; background: var(--bg); color: var(--ink);
@@ -206,20 +185,10 @@
     .rn-btn-accent { background: var(--accent); border-color: var(--accent); color: #fff; }
     .rn-btn-accent:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
 
-    .prog-big-readout {
-      text-align: center; background: var(--bg); border: 1px solid var(--line);
-      border-radius: 14px; padding: 16px; margin-bottom: 14px;
-    }
-    .prog-big-pct {
-      font-family: 'Playfair Display', serif; font-size: 38px; font-weight: 700;
-      color: var(--accent); line-height: 1;
-    }
+    .prog-big-readout { text-align: center; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+    .prog-big-pct { font-family: 'Playfair Display', serif; font-size: 38px; font-weight: 700; color: var(--accent); line-height: 1; }
     .prog-big-sub { font-size: 12.5px; color: var(--muted); margin-top: 6px; font-weight: 500; }
-
-    .prog-slider {
-      width: 100%; accent-color: var(--accent); height: 8px;
-      cursor: pointer; margin: 12px 0 14px 0;
-    }
+    .prog-slider { width: 100%; accent-color: var(--accent); height: 8px; cursor: pointer; margin: 12px 0 14px 0; }
     .quick-inc-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
     .quick-inc-btn {
       flex: 1; min-width: 58px; padding: 8px 6px; border-radius: 8px;
@@ -233,6 +202,30 @@
       font-size: 12.5px; font-weight: 600; margin-top: 12px; text-align: center;
     }
     .prog-finish-banner.open { display: block; animation: fadeUp 0.2s ease; }
+
+    /* ================= ETAPA 4: CÂMERA ISBN & FOTO DA CAPA ================= */
+    .cam-actions-row {
+      display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap;
+    }
+    .cam-btn {
+      flex: 1; min-width: 145px;
+      border: 1px solid #d9b8ae; background: var(--paper); color: #7a3e33;
+      border-radius: 10px; padding: 9px 12px; font-family: inherit;
+      font-size: 12.5px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: all 0.14s;
+    }
+    .cam-btn:hover { border-color: var(--accent); background: #fff; }
+    .scanner-box {
+      display: none; margin-top: 10px;
+      background: #1b1714; border-radius: 12px; overflow: hidden;
+      padding: 10px; text-align: center;
+    }
+    .scanner-box.open { display: block; animation: fadeUp 0.2s ease; }
+    #isbnReader { width: 100%; border-radius: 8px; overflow: hidden; }
+    .scanner-hint {
+      color: #f6f1ea; font-size: 12px; margin: 8px 0 6px 0; opacity: 0.9;
+    }
 
     /* ================= BUSCA & EXPLORAÇÃO ================= */
     .explore-panel { max-width: 1240px; margin: 0 auto; padding: 18px 24px 10px 24px; }
@@ -678,7 +671,7 @@
     </div>
   </header>
 
-  <!-- ================= PAINEL LENDO AGORA (ETAPA 2) ================= -->
+  <!-- ================= PAINEL LENDO AGORA ================= -->
   <section class="reading-now-wrap" id="readingNowWrap">
     <div class="rn-header">
       <div class="rn-title">📖 Lendo Agora <span class="shelf-count" id="rnCount">0</span></div>
@@ -746,6 +739,11 @@
     <div class="kpi-strip" id="statsKpis"></div>
 
     <div class="chart-grid">
+      <div class="chart-card span-2">
+        <h3 class="chart-title">Ritmo Mensal de Leituras</h3>
+        <div class="chart-sub" id="subMensal">Livros concluídos mês a mês (pela data de término)</div>
+        <div class="chart-box"><canvas id="chMensal"></canvas></div>
+      </div>
       <div class="chart-card span-2">
         <h3 class="chart-title">Evolução de Leituras por Ano</h3>
         <div class="chart-sub">Livros concluídos divididos por Físico, E-book e Audio</div>
@@ -828,7 +826,7 @@
     </div>
   </div>
 
-  <!-- ================= MODAL 2: NOVO LIVRO ================= -->
+  <!-- ================= MODAL 2: NOVO LIVRO (+ CÂMERA ISBN & FOTO CAPA) ================= -->
   <div class="modal-backdrop" id="modalNovo" onclick="fecharSeFora(event, 'modalNovo')">
     <div class="modal-card">
       <button type="button" class="modal-close" onclick="fecharModal('modalNovo')">✕</button>
@@ -836,11 +834,26 @@
       <div class="modal-sub">Se o livro estiver em Pendentes, ele sai de lá automaticamente.</div>
 
       <div class="api-search-box">
-        <div class="f-label"><span style="color:#7a3e33;">🔎 Busca rápida (ISBN ou Título + Autor)</span><span id="novoBuscaStatus" class="f-hint"></span></div>
+        <div class="f-label"><span style="color:#7a3e33;">🔎 Busca rápida (ISBN, Título ou Câmera)</span><span id="novoBuscaStatus" class="f-hint"></span></div>
         <div class="input-row">
           <input type="text" id="novoBuscaCampo" class="f-input" placeholder="ISBN ou Título + Autor...">
           <button type="button" class="btn-pill btn-pill-primary" id="btnNovoBuscar" onclick="buscarLivroNovoWeb()">Buscar</button>
         </div>
+
+        <div class="cam-actions-row">
+          <button type="button" class="cam-btn" id="btnScanIsbn" onclick="toggleScannerIsbn()">📷 Escanear ISBN</button>
+          <label class="cam-btn" style="cursor:pointer;">
+            🖼️ Foto da Capa (IA)
+            <input type="file" id="novoFotoCapaInput" accept="image/*" capture="environment" style="display:none;" onchange="aoTirarFotoCapaNovo(event)">
+          </label>
+        </div>
+
+        <div class="scanner-box" id="scannerBox">
+          <div id="isbnReader"></div>
+          <div class="scanner-hint">Aponte a câmera para o código de barras na contracapa</div>
+          <button type="button" class="btn-pill" style="padding:6px 14px; font-size:12px;" onclick="pararScannerIsbn()">✕ Fechar câmera</button>
+        </div>
+
         <div id="novoResultados" class="api-results"></div>
       </div>
 
@@ -1797,8 +1810,13 @@
       } catch (e) { showToast('❌ ' + e.message); }
     }
 
-    /* ================= NOVO LIVRO ================= */
+    /* ================= NOVO LIVRO + ETAPA 4 (SCANNER ISBN & FOTO IA) ================= */
+    let html5QrScanner = null;
+    let scannerAtivo = false;
+    let scannerTravado = false;
+
     function abrirModalNovo() {
+      pararScannerIsbn();
       document.getElementById('formNovo').reset();
       document.getElementById('novoInicio').value = hojeIso();
       document.getElementById('novoBuscaCampo').value = '';
@@ -1808,6 +1826,129 @@
       setFormatoNovo('Físico');
       abrirModal('modalNovo');
     }
+
+    async function toggleScannerIsbn() {
+      if (scannerAtivo) {
+        await pararScannerIsbn();
+        return;
+      }
+      if (typeof Html5Qrcode === 'undefined') {
+        showToast('❌ Biblioteca da câmera não carregou.');
+        return;
+      }
+      const box = document.getElementById('scannerBox');
+      const status = document.getElementById('novoBuscaStatus');
+      box.classList.add('open');
+      status.textContent = 'abrindo câmera...';
+      scannerTravado = false;
+
+      try {
+        html5QrScanner = new Html5Qrcode('isbnReader');
+        const formatos = typeof Html5QrcodeSupportedFormats !== 'undefined'
+          ? [Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8, Html5QrcodeSupportedFormats.UPC_A]
+          : undefined;
+
+        await html5QrScanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 250, height: 120 }, formatsToSupport: formatos },
+          async function(decodedText) {
+            if (scannerTravado) return;
+            const limpo = String(decodedText || '').replace(/[^0-9Xx]/g, '');
+            if (limpo.length < 10) return;
+            scannerTravado = true;
+            if (navigator.vibrate) navigator.vibrate(100);
+            document.getElementById('novoBuscaCampo').value = limpo;
+            await pararScannerIsbn();
+            showToast('📷 ISBN lido: ' + limpo);
+            buscarLivroNovoWeb();
+          },
+          function() {}
+        );
+        scannerAtivo = true;
+        document.getElementById('btnScanIsbn').textContent = '⏹️ Parar Câmera';
+        status.textContent = 'aponte para o código de barras';
+      } catch (err) {
+        box.classList.remove('open');
+        status.textContent = 'câmera indisponível';
+        showToast('❌ Não foi possível abrir a câmera: ' + (err.message || err));
+      }
+    }
+
+    async function pararScannerIsbn() {
+      const box = document.getElementById('scannerBox');
+      if (box) box.classList.remove('open');
+      const btn = document.getElementById('btnScanIsbn');
+      if (btn) btn.textContent = '📷 Escanear ISBN';
+      if (html5QrScanner) {
+        try {
+          if (scannerAtivo) await html5QrScanner.stop();
+          html5QrScanner.clear();
+        } catch (e) {}
+        html5QrScanner = null;
+      }
+      scannerAtivo = false;
+      scannerTravado = false;
+    }
+
+    function comprimirImagemParaIA(file, maxDim) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Falha ao ler foto.'));
+        reader.onload = ev => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Imagem inválida.'));
+          img.onload = () => {
+            const escala = Math.min(1, maxDim / Math.max(img.width, img.height));
+            const c = document.createElement('canvas');
+            c.width = Math.round(img.width * escala);
+            c.height = Math.round(img.height * escala);
+            const ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0, c.width, c.height);
+            resolve(c.toDataURL('image/jpeg', 0.78));
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function aoTirarFotoCapaNovo(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (!file) return;
+
+      await pararScannerIsbn();
+      const status = document.getElementById('novoBuscaStatus');
+      status.textContent = '🤖 Lendo a capa com IA...';
+      showToast('🤖 Identificando livro pela capa...');
+
+      try {
+        const b64 = await comprimirImagemParaIA(file, 900);
+        const res = await apiPost('identificar_capa', { imagemBase64: b64 });
+
+        if (!res || (!res.titulo && !res.autor)) {
+          status.textContent = 'não consegui ler a capa';
+          showToast('⚠️ Não foi possível identificar o livro. Tente uma foto mais nítida.');
+          return;
+        }
+
+        if (res.titulo) document.getElementById('novoTitulo').value = res.titulo;
+        if (res.autor) {
+          document.getElementById('novoAutor').value = res.autor;
+          autoNacNovo(true);
+        }
+
+        const termo = [res.titulo, res.autor].filter(Boolean).join(' ');
+        document.getElementById('novoBuscaCampo').value = termo;
+        status.textContent = '✓ IA identificou! Buscando detalhes...';
+        showToast('✨ Identificado: ' + res.titulo);
+        buscarLivroNovoWeb();
+      } catch (err) {
+        status.textContent = 'erro na IA';
+        showToast('❌ ' + err.message);
+      }
+    }
+
     function setFormatoNovo(fmt) {
       formatoNovo = fmt;
       document.querySelectorAll('.seg-btn[data-nfmt]').forEach(b => b.classList.toggle('active', b.getAttribute('data-nfmt') === fmt));
@@ -2095,7 +2236,7 @@
       finally { btn.disabled = false; btn.textContent = '✓ Confirmar'; }
     }
 
-    /* ================= NERD STATS ================= */
+    /* ================= NERD STATS (+ SIDE QUEST MENSAL) ================= */
     function parseMinutosCliente(t) { const m = String(t||'').trim().match(/^(\d{1,3}):(\d{2})/); return m ? Number(m[1])*60 + Number(m[2]) : 0; }
     function toggleNerdStats(forcarEstado) {
       if (!dadosGlobais) return;
@@ -2145,6 +2286,46 @@
         [nm, 'Nota média', cn.length + ' avaliados'], [mp, 'Média por livro', filtroAno === 'todos' ? 'Físico & E-book' : filtroAno],
         [pr, 'Recomendaria', cr.length + ' com veredito'], [pl, 'Releria', lidos.filter(l => l.bibVida).length + ' na Bib. Vida']
       ].map(k => '<div class="kpi-card"><div class="kpi-val">' + k[0] + '</div><div class="kpi-lbl">' + k[1] + '</div><div class="kpi-sub">' + k[2] + '</div></div>').join('');
+
+      // SIDE QUEST: Leituras por mês (Jan–Dez)
+      destruirGrafico('chMensal');
+      const mesesLabels = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+      const contMes = new Array(12).fill(0);
+      let totalComData = 0;
+      lidos.forEach(l => {
+        const iso = brParaIso(l.termino);
+        if (iso) {
+          const mesIdx = parseInt(iso.substring(5, 7), 10) - 1;
+          if (mesIdx >= 0 && mesIdx < 12) { contMes[mesIdx]++; totalComData++; }
+        }
+      });
+      const maxMes = Math.max.apply(null, contMes);
+      const subMensal = document.getElementById('subMensal');
+      if (subMensal) {
+        subMensal.textContent = filtroAno === 'todos'
+          ? 'Sazonalidade histórica — total concluído por mês somando todos os anos (' + totalComData + ' livros com data de término)'
+          : 'Livros concluídos mês a mês em ' + filtroAno + ' (' + totalComData + ' com data de término)';
+      }
+      graficosAtivos.chMensal = new Chart(document.getElementById('chMensal'), {
+        type: 'bar',
+        data: {
+          labels: mesesLabels,
+          datasets: [{
+            label: 'Livros concluídos',
+            data: contMes,
+            backgroundColor: contMes.map(v => (v > 0 && v === maxMes) ? '#b85d4b' : '#b88b5a'),
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          scales: {
+            x: { grid: { display: false } },
+            y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#efe7dc' } }
+          },
+          plugins: { legend: { display: false } }
+        }
+      });
 
       destruirGrafico('chAnos');
       const anosC = (dadosGlobais.abasLeitura || []).slice().reverse();
@@ -2444,23 +2625,20 @@
       }, 'image/png');
     }
 
-    /* ================= ETAPA 2: MOTOR DE PROGRESSO DE LEITURA ================= */
+    /* ================= PROGRESSO DE LEITURA ================= */
     let progLivroAtual = null;
     let progModoAtual = 'paginas';
 
     function formatarMinutosHHMM(mins) {
       const m = Math.max(0, Math.round(mins || 0));
-      const h = Math.floor(m / 60);
-      const r = m % 60;
-      return String(h).padStart(2, '0') + ':' + String(r).padStart(2, '0');
+      return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
     }
 
     function calcularDiasLendo(inicioBr) {
       const iso = brParaIso(inicioBr);
       if (!iso) return '';
       const dIni = new Date(iso + 'T12:00:00');
-      const dHoje = new Date();
-      dHoje.setHours(12, 0, 0, 0);
+      const dHoje = new Date(); dHoje.setHours(12, 0, 0, 0);
       const diff = Math.round((dHoje - dIni) / 86400000);
       if (diff <= 0) return 'Começou hoje';
       if (diff === 1) return 'Há 1 dia';
@@ -2473,9 +2651,7 @@
       const totalMin = parseMinutosCliente(l.horas);
       const isAudio = l.formato === 'Audio';
 
-      let pct = 0;
-      let labelPrincipal = 'Ainda não iniciado';
-      let labelRestante = '';
+      let pct = 0, labelPrincipal = 'Ainda não iniciado', labelRestante = '';
       let modo = isAudio ? (totalMin > 0 ? 'audio' : 'pct') : (totalPags > 0 ? 'paginas' : 'pct');
       let valor = 0;
 
@@ -2491,13 +2667,8 @@
         valor = Math.min(100, Math.max(0, parseFloat(bruto.replace(',', '.')) || 0));
         pct = Math.round(valor);
         labelPrincipal = pct + '% concluído';
-        if (!isAudio && totalPags > 0) {
-          const est = Math.round((pct / 100) * totalPags);
-          labelRestante = '~pág. ' + est + ' de ' + totalPags;
-        } else if (isAudio && totalMin > 0) {
-          const estM = Math.round((pct / 100) * totalMin);
-          labelRestante = '~' + formatarMinutosHHMM(estM) + ' de ' + formatarMinutosHHMM(totalMin);
-        }
+        if (!isAudio && totalPags > 0) labelRestante = '~pág. ' + Math.round((pct / 100) * totalPags) + ' de ' + totalPags;
+        else if (isAudio && totalMin > 0) labelRestante = '~' + formatarMinutosHHMM(Math.round((pct / 100) * totalMin)) + ' de ' + formatarMinutosHHMM(totalMin);
       } else if (/^\d{1,3}:\d{2}/.test(bruto)) {
         modo = 'audio';
         valor = parseMinutosCliente(bruto);
@@ -2506,10 +2677,7 @@
           labelPrincipal = formatarMinutosHHMM(valor) + ' de ' + formatarMinutosHHMM(totalMin);
           const faltam = Math.max(0, totalMin - valor);
           labelRestante = faltam > 0 ? 'Faltam ' + formatarMinutosHHMM(faltam) : 'Finalizado!';
-        } else {
-          pct = 0;
-          labelPrincipal = formatarMinutosHHMM(valor) + ' ouvidos';
-        }
+        } else labelPrincipal = formatarMinutosHHMM(valor) + ' ouvidos';
       } else {
         modo = 'paginas';
         valor = Math.max(0, parseInt(bruto, 10) || 0);
@@ -2518,10 +2686,7 @@
           labelPrincipal = 'Pág. ' + valor + ' de ' + totalPags;
           const faltam = Math.max(0, totalPags - valor);
           labelRestante = faltam > 0 ? 'Faltam ' + faltam + ' págs' : 'Última página!';
-        } else {
-          pct = 0;
-          labelPrincipal = 'Pág. ' + valor;
-        }
+        } else labelPrincipal = 'Pág. ' + valor;
       }
 
       return { pct, labelPrincipal, labelRestante, modo, valor, totalPags, totalMin };
@@ -2536,8 +2701,7 @@
       document.getElementById('rnCount').textContent = lendo.length + (lendo.length === 1 ? ' livro' : ' livros');
 
       if (!lendo.length) {
-        wrap.classList.remove('open');
-        wrap.style.display = 'none';
+        wrap.classList.remove('open'); wrap.style.display = 'none';
         return;
       }
 
@@ -2549,7 +2713,6 @@
         const st = calcularEstiloLombada(l);
         const info = calcularProgressoLivro(l);
         const dias = calcularDiasLendo(l.inicio);
-
         const card = document.createElement('div');
         card.className = 'rn-card';
 
@@ -2557,18 +2720,11 @@
           ? '<img class="rn-cover" src="' + l.capa + '" alt="Capa">'
           : '<div class="rn-cover-fallback" style="background:' + st.cor.bg + ';"></div>';
 
-        card.innerHTML =
-          capaHtml +
+        card.innerHTML = capaHtml +
           '<div class="rn-body">' +
-            '<div>' +
-              '<div class="rn-book-title"></div>' +
-              '<div class="rn-meta"></div>' +
-            '</div>' +
+            '<div><div class="rn-book-title"></div><div class="rn-meta"></div></div>' +
             '<div class="rn-prog-block">' +
-              '<div class="rn-prog-labels">' +
-                '<span class="rn-prog-main"></span>' +
-                '<span class="rn-prog-pct">' + info.pct + '%</span>' +
-              '</div>' +
+              '<div class="rn-prog-labels"><span class="rn-prog-main"></span><span class="rn-prog-pct">' + info.pct + '%</span></div>' +
               '<div class="rn-bar-track"><div class="rn-bar-fill" style="width:' + info.pct + '%;"></div></div>' +
             '</div>' +
             '<div class="rn-actions">' +
@@ -2582,8 +2738,7 @@
         coverEl.onclick = () => abrirModalLivro(l);
 
         const titleEl = card.querySelector('.rn-book-title');
-        titleEl.textContent = l.titulo;
-        titleEl.onclick = () => abrirModalLivro(l);
+        titleEl.textContent = l.titulo; titleEl.onclick = () => abrirModalLivro(l);
 
         card.querySelector('.rn-meta').textContent = [l.autor, l.formato, dias].filter(Boolean).join(' • ');
         card.querySelector('.rn-prog-main').textContent = info.labelPrincipal;
@@ -2591,16 +2746,13 @@
         const btns = card.querySelectorAll('.rn-btn');
         btns[0].onclick = () => abrirModalProgresso(l);
         btns[1].onclick = () => { livroAberto = l; abrirModalConcluir(); };
-
         grid.appendChild(card);
       });
     }
 
     function abrirModalProgresso(livro) {
       if (!livro) return;
-      progLivroAtual = livro;
-      fecharModal('bookModal');
-
+      progLivroAtual = livro; fecharModal('bookModal');
       document.getElementById('progTitulo').textContent = livro.titulo;
       document.getElementById('progSub').textContent = [livro.autor, livro.formato, calcularDiasLendo(livro.inicio)].filter(Boolean).join(' • ');
 
@@ -2617,37 +2769,29 @@
       progModoAtual = modo;
       document.querySelectorAll('[data-pmode]').forEach(b => b.classList.toggle('active', b.getAttribute('data-pmode') === modo));
 
-      const l = progLivroAtual;
-      const totalPags = Number(l.paginas) || 0;
-      const totalMin = parseMinutosCliente(l.horas);
-      const slider = document.getElementById('progSlider');
-      const input = document.getElementById('progInputVal');
-      const unit = document.getElementById('progInputUnit');
-      const qRow = document.getElementById('progQuickRow');
+      const l = progLivroAtual, totalPags = Number(l.paginas) || 0, totalMin = parseMinutosCliente(l.horas);
+      const slider = document.getElementById('progSlider'), input = document.getElementById('progInputVal');
+      const unit = document.getElementById('progInputUnit'), qRow = document.getElementById('progQuickRow');
 
       if (modo === 'paginas') {
         slider.max = totalPags > 0 ? totalPags : 500;
         const v = (typeof valorInicial === 'number') ? valorInicial : Math.round((Number(slider.value || 0) / Number(slider.max || 100)) * slider.max);
         slider.value = Math.min(slider.max, Math.max(0, v));
-        input.value = slider.value;
-        input.placeholder = 'Ex: 145';
+        input.value = slider.value; input.placeholder = 'Ex: 145';
         unit.textContent = totalPags > 0 ? '/ ' + totalPags + ' págs' : 'págs';
         qRow.innerHTML = [5, 10, 25, 50].map(n => '<button type="button" class="quick-inc-btn" onclick="incrementarProg(' + n + ')">+' + n + ' p</button>').join('');
       } else if (modo === 'audio') {
         slider.max = totalMin > 0 ? totalMin : 600;
         const v = (typeof valorInicial === 'number') ? valorInicial : 0;
         slider.value = Math.min(slider.max, Math.max(0, v));
-        input.value = formatarMinutosHHMM(slider.value);
-        input.placeholder = 'HH:MM';
+        input.value = formatarMinutosHHMM(slider.value); input.placeholder = 'HH:MM';
         unit.textContent = totalMin > 0 ? '/ ' + formatarMinutosHHMM(totalMin) : 'HH:MM';
         qRow.innerHTML = [[15,'+15m'],[30,'+30m'],[60,'+1h'],[120,'+2h']].map(p => '<button type="button" class="quick-inc-btn" onclick="incrementarProg(' + p[0] + ')">' + p[1] + '</button>').join('');
       } else {
         slider.max = 100;
         const v = (typeof valorInicial === 'number') ? Math.round(valorInicial) : 0;
         slider.value = Math.min(100, Math.max(0, v));
-        input.value = slider.value;
-        input.placeholder = '0 a 100';
-        unit.textContent = '%';
+        input.value = slider.value; input.placeholder = '0 a 100'; unit.textContent = '%';
         qRow.innerHTML = [5, 10, 20, 25].map(n => '<button type="button" class="quick-inc-btn" onclick="incrementarProg(' + n + ')">+' + n + '%</button>').join('');
       }
       atualizarPreviewModalProg();
@@ -2655,83 +2799,48 @@
 
     function aoArrastarSliderProg() {
       const s = document.getElementById('progSlider');
-      const input = document.getElementById('progInputVal');
-      input.value = progModoAtual === 'audio' ? formatarMinutosHHMM(Number(s.value)) : s.value;
+      document.getElementById('progInputVal').value = progModoAtual === 'audio' ? formatarMinutosHHMM(Number(s.value)) : s.value;
       atualizarPreviewModalProg();
     }
-
     function aoDigitarProg() {
-      const raw = document.getElementById('progInputVal').value.trim();
-      const s = document.getElementById('progSlider');
-      if (progModoAtual === 'audio') {
-        s.value = Math.min(Number(s.max), parseMinutosCliente(raw));
-      } else {
-        const n = Math.max(0, parseInt(raw, 10) || 0);
-        s.value = Math.min(Number(s.max), n);
-      }
+      const raw = document.getElementById('progInputVal').value.trim(), s = document.getElementById('progSlider');
+      s.value = progModoAtual === 'audio' ? Math.min(Number(s.max), parseMinutosCliente(raw)) : Math.min(Number(s.max), Math.max(0, parseInt(raw, 10) || 0));
       atualizarPreviewModalProg();
     }
-
     function incrementarProg(delta) {
       const s = document.getElementById('progSlider');
-      const novo = Math.min(Number(s.max), Number(s.value) + delta);
-      s.value = novo;
+      s.value = Math.min(Number(s.max), Number(s.value) + delta);
       aoArrastarSliderProg();
     }
-
     function montarStringProgressoAtual() {
       const raw = document.getElementById('progInputVal').value.trim();
-      if (progModoAtual === 'pct') {
-        const n = Math.min(100, Math.max(0, parseInt(raw, 10) || 0));
-        return n + '%';
-      }
-      if (progModoAtual === 'audio') {
-        return /^\d{1,3}:\d{2}/.test(raw) ? raw : formatarMinutosHHMM(Number(document.getElementById('progSlider').value));
-      }
+      if (progModoAtual === 'pct') return Math.min(100, Math.max(0, parseInt(raw, 10) || 0)) + '%';
+      if (progModoAtual === 'audio') return /^\d{1,3}:\d{2}/.test(raw) ? raw : formatarMinutosHHMM(Number(document.getElementById('progSlider').value));
       return String(Math.max(0, parseInt(raw, 10) || 0));
     }
-
     function atualizarPreviewModalProg() {
       if (!progLivroAtual) return;
-      const fake = Object.assign({}, progLivroAtual, { progresso: montarStringProgressoAtual() });
-      const info = calcularProgressoLivro(fake);
-
+      const info = calcularProgressoLivro(Object.assign({}, progLivroAtual, { progresso: montarStringProgressoAtual() }));
       document.getElementById('progBigPct').textContent = info.pct + '%';
       document.getElementById('progBigSub').textContent = [info.labelPrincipal, info.labelRestante].filter(Boolean).join(' • ');
       document.getElementById('progModalBar').style.width = info.pct + '%';
-
       const terminou = info.pct >= 100;
       document.getElementById('progFinishBanner').classList.toggle('open', terminou);
       document.getElementById('btnProgConcluir').style.display = terminou ? 'inline-flex' : 'none';
     }
-
     async function salvarProgressoV3(concluirDepois) {
       if (!progLivroAtual) return;
-      const valorFinal = montarStringProgressoAtual();
-      const l = progLivroAtual;
-
+      const valorFinal = montarStringProgressoAtual(), l = progLivroAtual;
       l.progresso = valorFinal;
       renderLendoAgora();
       try { localStorage.setItem(STORAGE_CACHE, JSON.stringify(dadosGlobais)); } catch (e) {}
-
       fecharModal('modalProgresso');
-      if (concluirDepois) {
-        livroAberto = l;
-        abrirModalConcluir();
-      } else {
-        showToast('📈 Progresso salvo (' + valorFinal + ')!');
-      }
-
-      try {
-        await apiPost('salvar_progresso', { anoAba: l.aba, linha: l.linha, progresso: valorFinal });
-      } catch (err) {
-        showToast('❌ Erro ao sincronizar progresso: ' + err.message);
-      }
+      if (concluirDepois) { livroAberto = l; abrirModalConcluir(); }
+      else showToast('📈 Progresso salvo (' + valorFinal + ')!');
+      try { await apiPost('salvar_progresso', { anoAba: l.aba, linha: l.linha, progresso: valorFinal }); }
+      catch (err) { showToast('❌ Erro ao sincronizar progresso: ' + err.message); }
     }
-
-    function salvarProgEConcluir() {
-      salvarProgressoV3(true);
-    }
+    function salvarProgEConcluir() { salvarProgressoV3(true); }
 
     /* ================= APIs EXTERNAS & MODAIS ================= */
     async function consultarNacionalidadeAutor(autorBruto) {
@@ -2780,7 +2889,10 @@
     }
 
     function abrirModal(id) { document.getElementById(id).classList.add('open'); }
-    function fecharModal(id) { document.getElementById(id).classList.remove('open'); }
+    function fecharModal(id) {
+      if (id === 'modalNovo') pararScannerIsbn();
+      document.getElementById(id).classList.remove('open');
+    }
     function fecharSeFora(e, id) { if (e.target.id === id) fecharModal(id); }
   </script>
 </body>
