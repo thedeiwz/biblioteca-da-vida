@@ -1,5 +1,5 @@
-const CACHE_NAME = 'bib-vida-v4-shell-1';
-const SHELL_FILES = ['./', './index.html', './style.css', './app.js', './manifest.json'];
+const CACHE_NAME = 'bib-vida-v3-shell-1';
+const SHELL_FILES = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -22,6 +22,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Network-first: sempre pega novidades do GitHub quando online e usa cache offline
   event.respondWith(
     fetch(event.request)
       .then(resp => {
