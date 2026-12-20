@@ -624,6 +624,18 @@
       .story-canvas-wrap { max-width: 260px; }
       .toast { bottom: calc(var(--nav-h) + 14px); }
     }
+        /* === BARISTA IA === */
+    .sort-tabs { display: flex; gap: 6px; background: #eae2d7; padding: 4px; border-radius: 11px; margin-bottom: 14px; }
+    .sort-tab-btn { flex: 1; border: none; background: transparent; color: var(--muted); padding: 9px 10px; border-radius: 8px; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.15s; }
+    .sort-tab-btn.active { background: var(--paper); color: var(--ink); box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+    .ai-profile-banner { background: var(--accent-soft); border-left: 4px solid var(--accent); border-radius: 10px; padding: 11px 13px; font-size: 13px; color: #5f2d23; margin: 12px 0; line-height: 1.45; display: none; }
+    .ai-rec-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+    .ai-rec-card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; animation: fadeUp 0.22s ease; }
+    .ai-rec-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 5px; }
+    .ai-rec-title { font-family: 'Playfair Display', serif; font-size: 16px; font-weight: 700; line-height: 1.2; }
+    .ai-rec-author { font-size: 12px; color: var(--muted); margin-bottom: 7px; }
+    .ai-rec-reason { font-size: 13px; line-height: 1.48; color: var(--ink); }
+    .ai-rec-actions { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
   </style>
 </head>
 <body>
@@ -1013,46 +1025,68 @@
     </div>
   </div>
 
-  <!-- ================= MODAL 5: SORTEADOR ================= -->
+  <!-- ================= MODAL 5: SORTEADOR + BARISTA IA ================= -->
   <div class="modal-backdrop" id="modalSorteador" onclick="fecharSeFora(event, 'modalSorteador')">
     <div class="modal-card">
       <button type="button" class="modal-close" onclick="fecharModal('modalSorteador')">✕</button>
-      <h2 class="modal-heading">🎲 Sorteador Anti-Monotonia</h2>
-      <div class="sort-context" id="sortContexto">Analisando suas últimas leituras...</div>
-      <div class="form-grid" style="margin-bottom:14px;">
-        <div>
-          <label class="f-label" for="sortPrio">Prioridade</label>
-          <select id="sortPrio" class="f-select" onchange="executarSorteioV3()">
-            <option value="todas">Todas (Alta +peso)</option>
-            <option value="alta">Só Alta</option>
-            <option value="alta_media">Alta e Média</option>
-          </select>
-        </div>
-        <div>
-          <label class="f-label" for="sortFmt">Formato</label>
-          <select id="sortFmt" class="f-select" onchange="executarSorteioV3()">
-            <option value="todos">Todos</option>
-            <option value="Físico">Físico</option>
-            <option value="E-book">E-book</option>
-            <option value="Audio">Audio</option>
-          </select>
-        </div>
+      <h2 class="modal-heading">🎲 Próxima Leitura</h2>
+
+      <div class="sort-tabs">
+        <button type="button" class="sort-tab-btn active" id="sortTab-rapido" onclick="setAbaSorteador('rapido')">🎲 Sorteio Rápido</button>
+        <button type="button" class="sort-tab-btn" id="sortTab-ia" onclick="setAbaSorteador('ia')">✨ Barista IA</button>
       </div>
-      <div id="sortEmpty" style="display:none; text-align:center; padding:32px 16px; color:var(--muted);"></div>
-      <div id="sortBody">
-        <div class="book-hero" style="padding-right:0; margin-bottom:12px;">
-          <img id="sortCapa" class="hero-cover" alt="Capa">
-          <div style="flex:1; min-width:0;">
-            <h3 class="hero-title" id="sortTitulo" style="font-size:20px;"></h3>
-            <div class="hero-author" id="sortAutor"></div>
-            <div class="hero-badges" id="sortBadges"></div>
+
+      <div id="sortPanelRapido">
+        <div class="sort-context" id="sortContexto">Analisando suas últimas leituras...</div>
+        <div class="form-grid" style="margin-bottom:14px;">
+          <div>
+            <label class="f-label" for="sortPrio">Prioridade</label>
+            <select id="sortPrio" class="f-select" onchange="executarSorteioV3()">
+              <option value="todas">Todas (Alta +peso)</option>
+              <option value="alta">Só Alta</option>
+              <option value="alta_media">Alta e Média</option>
+            </select>
+          </div>
+          <div>
+            <label class="f-label" for="sortFmt">Formato</label>
+            <select id="sortFmt" class="f-select" onchange="executarSorteioV3()">
+              <option value="todos">Todos</option>
+              <option value="Físico">Físico</option>
+              <option value="E-book">E-book</option>
+              <option value="Audio">Audio</option>
+            </select>
           </div>
         </div>
-        <div class="reasons-box"><strong>✨ Por que este livro?</strong><ul id="sortMotivos"></ul></div>
-        <div class="modal-footer" style="justify-content:space-between;">
-          <button type="button" class="btn-pill" onclick="executarSorteioV3()">🎲 Outro</button>
-          <button type="button" class="btn-pill btn-pill-green" onclick="iniciarDoSorteador()">📖 Começar!</button>
+        <div id="sortEmpty" style="display:none; text-align:center; padding:32px 16px; color:var(--muted);"></div>
+        <div id="sortBody">
+          <div class="book-hero" style="padding-right:0; margin-bottom:12px;">
+            <img id="sortCapa" class="hero-cover" alt="Capa">
+            <div style="flex:1; min-width:0;">
+              <h3 class="hero-title" id="sortTitulo" style="font-size:20px;"></h3>
+              <div class="hero-author" id="sortAutor"></div>
+              <div class="hero-badges" id="sortBadges"></div>
+            </div>
+          </div>
+          <div class="reasons-box"><strong>✨ Por que este livro?</strong><ul id="sortMotivos"></ul></div>
+          <div class="modal-footer" style="justify-content:space-between;">
+            <button type="button" class="btn-pill" onclick="executarSorteioV3()">🎲 Outro</button>
+            <button type="button" class="btn-pill btn-pill-green" onclick="iniciarDoSorteador()">📖 Começar!</button>
+          </div>
         </div>
+      </div>
+
+      <div id="sortPanelIA" style="display:none;">
+        <div class="modal-sub" style="margin-bottom:10px;">O Gemini analisa seus últimos 15 livros lidos e sua fila de pendentes para recomendar o próximo passo.</div>
+        <div class="seg-group" style="margin-bottom:12px;">
+          <button type="button" class="seg-btn active" data-iamodo="vibe" onclick="setModoBaristaIA('vibe')">☕ Na minha vibe</button>
+          <button type="button" class="seg-btn" data-iamodo="contraste" onclick="setModoBaristaIA('contraste')">🌪️ Mudar de ares</button>
+          <button type="button" class="seg-btn" data-iamodo="descoberta" onclick="setModoBaristaIA('descoberta')">🧭 Fora da estante</button>
+        </div>
+        <button type="button" class="btn-pill btn-pill-primary" id="btnPedirBarista" style="width:100%; justify-content:center;" onclick="pedirSugestaoBaristaIA()">
+          ✨ Pedir Sugestão ao Barista IA
+        </button>
+        <div class="ai-profile-banner" id="iaPerfilBox"></div>
+        <div class="ai-rec-list" id="iaResultados"></div>
       </div>
     </div>
   </div>
@@ -3043,6 +3077,119 @@
       document.getElementById(id).classList.remove('open');
     }
     function fecharSeFora(e, id) { if (e.target.id === id) fecharModal(id); }
+      /* ================= BARISTA IA (GEMINI 3.5 FLASH-LITE) ================= */
+    let modoBaristaIA = 'vibe';
+
+    const _origAbrirSorteador = abrirModalSorteador;
+    abrirModalSorteador = function() {
+      setAbaSorteador('rapido');
+      _origAbrirSorteador();
+    };
+
+    function setAbaSorteador(aba) {
+      document.getElementById('sortTab-rapido').classList.toggle('active', aba === 'rapido');
+      document.getElementById('sortTab-ia').classList.toggle('active', aba === 'ia');
+      document.getElementById('sortPanelRapido').style.display = aba === 'rapido' ? 'block' : 'none';
+      document.getElementById('sortPanelIA').style.display = aba === 'ia' ? 'block' : 'none';
+    }
+
+    function setModoBaristaIA(m) {
+      modoBaristaIA = m;
+      document.querySelectorAll('[data-iamodo]').forEach(b => b.classList.toggle('active', b.getAttribute('data-iamodo') === m));
+    }
+
+    async function pedirSugestaoBaristaIA() {
+      if (!dadosGlobais) return;
+      const btn = document.getElementById('btnPedirBarista');
+      const perfilBox = document.getElementById('iaPerfilBox');
+      const listEl = document.getElementById('iaResultados');
+
+      const lidos = (dadosGlobais.livros || [])
+        .filter(l => l.status === 'lido')
+        .slice()
+        .sort((a, b) => (brParaIso(b.termino) || '').localeCompare(brParaIso(a.termino) || ''))
+        .slice(0, 15)
+        .map(l => ({ titulo: l.titulo, autor: l.autor, nota: l.nota || '', formato: l.formato, ritmo: l.ritmo || '', tema: l.temaPrincipal || '' }));
+
+      const pesoPrio = p => { const s = (p || '').toLowerCase(); return s === 'alta' ? 0 : (['média', 'media'].includes(s) ? 1 : 2); };
+      const pendentesRaw = (dadosGlobais.livros || [])
+        .filter(l => l.status === 'pendente')
+        .slice()
+        .sort((a, b) => pesoPrio(a.prioridade) - pesoPrio(b.prioridade));
+
+      if (modoBaristaIA !== 'descoberta' && !pendentesRaw.length) {
+        showToast('Sua fila de pendentes está vazia! Teste o modo "Fora da estante".');
+        return;
+      }
+
+      const pendentesPayload = pendentesRaw.slice(0, 60).map(l => ({
+        titulo: l.titulo, autor: l.autor, prioridade: l.prioridade || 'Média',
+        formato: l.formato, paginas: l.paginas || '', ano: l.anoPublicacao || ''
+      }));
+
+      btn.disabled = true; btn.textContent = '☕ Barista analisando sua estante...';
+      perfilBox.style.display = 'none';
+      listEl.innerHTML = '';
+
+      try {
+        const res = await apiPost('curador_ia', { modo: modoBaristaIA, lidosRecentes: lidos, pendentes: pendentesPayload });
+
+        if (res.resumoPerfil) {
+          perfilBox.textContent = '☕ ' + res.resumoPerfil;
+          perfilBox.style.display = 'block';
+        }
+
+        const sugs = res.sugestoes || [];
+        if (!sugs.length) {
+          listEl.innerHTML = '<div style="text-align:center; color:var(--muted); padding:18px;">O Barista não retornou sugestões. Tente novamente.</div>';
+          return;
+        }
+
+        sugs.forEach(s => {
+          const card = document.createElement('div');
+          card.className = 'ai-rec-card';
+          const matchPend = pendentesRaw.find(p => normalizar(p.titulo) === normalizar(s.titulo));
+          const badge = matchPend ? '<span class="tag tag-pend">Na sua fila</span>' : '<span class="tag tag-bib">✨ Descoberta</span>';
+
+          card.innerHTML =
+            '<div class="ai-rec-top"><div class="ai-rec-title"></div>' + badge + '</div>' +
+            '<div class="ai-rec-author"></div>' +
+            '<div class="ai-rec-reason"></div>' +
+            '<div class="ai-rec-actions"></div>';
+
+          card.querySelector('.ai-rec-title').textContent = s.titulo || 'Sem título';
+          card.querySelector('.ai-rec-author').textContent = s.autor || '';
+          card.querySelector('.ai-rec-reason').textContent = s.motivo || '';
+
+          const act = card.querySelector('.ai-rec-actions');
+          if (matchPend) {
+            const bIni = document.createElement('button');
+            bIni.type = 'button'; bIni.className = 'btn-pill btn-pill-green';
+            bIni.style.cssText = 'padding:6px 12px; font-size:12px;';
+            bIni.textContent = '📖 Começar este livro';
+            bIni.onclick = () => { fecharModal('modalSorteador'); abrirModalIniciar(matchPend, ''); };
+            act.appendChild(bIni);
+          } else {
+            const bAdd = document.createElement('button');
+            bAdd.type = 'button'; bAdd.className = 'btn-pill';
+            bAdd.style.cssText = 'padding:6px 12px; font-size:12px;';
+            bAdd.textContent = '➕ Buscar p/ adicionar';
+            bAdd.onclick = () => {
+              fecharModal('modalSorteador');
+              abrirModalNovo();
+              document.getElementById('novoBuscaCampo').value = [s.titulo, s.autor].filter(Boolean).join(' ');
+              buscarLivroNovoWeb();
+            };
+            act.appendChild(bAdd);
+          }
+          listEl.appendChild(card);
+        });
+      } catch (err) {
+        showToast('❌ ' + err.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '✨ Pedir Nova Sugestão';
+      }
+    }
   </script>
 </body>
 </html>
