@@ -3148,7 +3148,7 @@
           perfilBox.style.display = 'block';
         }
 
-        let sugs = res.sugestoes || [];
+               let sugs = res.sugestoes || [];
         if (modoBaristaIA === 'descoberta') {
           const acervoNorm = new Set((dadosGlobais.livros || []).map(l => normalizar(l.titulo)));
           sugs = sugs.filter(s => !acervoNorm.has(normalizar(s.titulo))).slice(0, 3);
