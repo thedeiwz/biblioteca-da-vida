@@ -746,15 +746,15 @@
       border-color: var(--line) !important;
     }
 
-    /* 3. Fundo interno das prateleiras (café fechado p/ destacar as lombadas) */
-    :root[data-theme="dark"] .shelf-wall,
-    :root[data-theme="dark"] .shelf-box,
-    :root[data-theme="dark"] .shelf-stage,
-    :root[data-theme="dark"] .shelf-bg,
-    :root[data-theme="dark"] .shelf-track,
-    :root[data-theme="dark"] .bookshelf {
+        /* 3. Fundo interno das prateleiras e madeira */
+    :root[data-theme="dark"] .shelf-case,
+    :root[data-theme="dark"] .books-track {
       background: #1c1714 !important;
       border-color: #2f2722 !important;
+    }
+
+    :root[data-theme="dark"] .wood-plank {
+      filter: brightness(0.78) contrast(1.05);
     }
   </style>
 </head>
