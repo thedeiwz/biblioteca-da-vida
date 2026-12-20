@@ -3132,18 +3132,31 @@
       listEl.innerHTML = '';
 
       try {
-        const res = await apiPost('curador_ia', { modo: modoBaristaIA, lidosRecentes: lidos, pendentes: pendentesPayload });
+                const titulosExcluir = modoBaristaIA === 'descoberta'
+          ? (dadosGlobais.livros || []).map(l => l.titulo).filter(Boolean).join('; ')
+          : '';
 
-        if (res.resumoPerfil) {
-          perfilBox.textContent = '☕ ' + res.resumoPerfil;
-          perfilBox.style.display = 'block';
-        }
+        const res = await apiPost('curador_ia', {
+          modo: modoBaristaIA,
+          lidosRecentes: lidos,
+          pendentes: modoBaristaIA === 'descoberta' ? [] : pendentesPayload,
+          excluir: titulosExcluir
+        });
+
 
         const sugs = res.sugestoes || [];
         if (!sugs.length) {
           listEl.innerHTML = '<div style="text-align:center; color:var(--muted); padding:18px;">O Barista não retornou sugestões. Tente novamente.</div>';
           return;
         }
+                let sugs = res.sugestoes || [];
+        if (modoBaristaIA === 'descoberta') {
+          const acervoNorm = new Set((dadosGlobais.livros || []).map(l => normalizar(l.titulo)));
+          sugs = sugs.filter(s => !acervoNorm.has(normalizar(s.titulo))).slice(0, 3);
+        } else {
+          sugs = sugs.slice(0, 3);
+        }
+
 
         sugs.forEach(s => {
           const card = document.createElement('div');
