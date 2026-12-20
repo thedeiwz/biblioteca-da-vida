@@ -3077,7 +3077,7 @@
       document.getElementById(id).classList.remove('open');
     }
     function fecharSeFora(e, id) { if (e.target.id === id) fecharModal(id); }
-      /* ================= BARISTA IA (GEMINI 3.5 FLASH-LITE) ================= */
+    /* ================= BARISTA IA (GEMINI 3.5 FLASH-LITE) ================= */
     let modoBaristaIA = 'vibe';
 
     const _origAbrirSorteador = abrirModalSorteador;
@@ -3132,7 +3132,7 @@
       listEl.innerHTML = '';
 
       try {
-                const titulosExcluir = modoBaristaIA === 'descoberta'
+        const titulosExcluir = modoBaristaIA === 'descoberta'
           ? (dadosGlobais.livros || []).map(l => l.titulo).filter(Boolean).join('; ')
           : '';
 
@@ -3143,13 +3143,12 @@
           excluir: titulosExcluir
         });
 
-
-        const sugs = res.sugestoes || [];
-        if (!sugs.length) {
-          listEl.innerHTML = '<div style="text-align:center; color:var(--muted); padding:18px;">O Barista não retornou sugestões. Tente novamente.</div>';
-          return;
+        if (res.resumoPerfil) {
+          perfilBox.textContent = '☕ ' + res.resumoPerfil;
+          perfilBox.style.display = 'block';
         }
-                let sugs = res.sugestoes || [];
+
+        let sugs = res.sugestoes || [];
         if (modoBaristaIA === 'descoberta') {
           const acervoNorm = new Set((dadosGlobais.livros || []).map(l => normalizar(l.titulo)));
           sugs = sugs.filter(s => !acervoNorm.has(normalizar(s.titulo))).slice(0, 3);
@@ -3157,6 +3156,10 @@
           sugs = sugs.slice(0, 3);
         }
 
+        if (!sugs.length) {
+          listEl.innerHTML = '<div style="text-align:center; color:var(--muted); padding:18px;">O Barista não retornou sugestões novas. Tente novamente.</div>';
+          return;
+        }
 
         sugs.forEach(s => {
           const card = document.createElement('div');
