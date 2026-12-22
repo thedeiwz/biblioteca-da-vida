@@ -552,6 +552,25 @@ html, body {
 .chart-box { position: relative; height: 270px; width: 100%; }
 .chart-box.tall { height: 310px; }
 
+.month-drilldown {
+  display: none; margin-top: 14px; padding: 14px 16px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+  animation: fadeUp 0.2s ease;
+}
+.month-drilldown.open { display: block; }
+.month-dd-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.month-dd-title { font-family: 'Playfair Display', serif; font-size: 16px; font-weight: 700; color: var(--accent); }
+.month-dd-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.month-book-row {
+  background: var(--paper); border: 1px solid var(--line); border-radius: 9px;
+  padding: 9px 11px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  transition: border-color 0.14s, transform 0.14s;
+}
+.month-book-row:hover { border-color: var(--accent); transform: translateY(-1px); }
+.month-book-info { min-width: 0; flex: 1; }
+.month-book-name { font-weight: 600; font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.month-book-meta { font-size: 11px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .hall-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .hall-card { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px; }
 .hall-card h4 { margin: 0 0 10px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--accent); }
@@ -765,7 +784,7 @@ html, body {
   .form-grid, .form-grid-3 { grid-template-columns: 1fr; }
   .scale-row { grid-template-columns: repeat(5, 1fr); gap: 6px; }
   .kpi-strip { grid-template-columns: repeat(2, 1fr); }
-  .chart-grid, .hall-grid, .story-studio { grid-template-columns: 1fr; }
+  .chart-grid, .hall-grid, .story-studio, .month-dd-list { grid-template-columns: 1fr; }
   .story-preview-col { position: static; }
   .story-canvas-wrap { max-width: 260px; }
   .toast { bottom: calc(var(--nav-h) + 14px); }

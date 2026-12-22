@@ -1225,7 +1225,7 @@ function toggleNerdStats(forcarEstado) {
   if (btn) {
     btn.textContent = statsAberto ? '📚 Estante' : '📊 Nerd Stats';
     btn.style.background = statsAberto ? 'var(--ink)' : '';
-    btn.style.color = statsAberto ? '#fdfaf5' : '';
+    btn.style.color = statsAberto ? 'var(--paper)' : '';
   }
   document.getElementById('mnav-estante').classList.toggle('active', !statsAberto);
   document.getElementById('mnav-stats').classList.toggle('active', statsAberto);
@@ -1241,6 +1241,85 @@ function toggleNerdStats(forcarEstado) {
   }
 }
 function destruirGrafico(id) { if (graficosAtivos[id]) { graficosAtivos[id].destroy(); delete graficosAtivos[id]; } }
+
+let livrosPorMesStats = [];
+let mesSelecionadoStats = -1;
+let filtroAnoStatsAtual = 'todos';
+
+function calcularCoresChMensal(contMes, maxMes, mesSel) {
+  return contMes.map((v, i) => {
+    if (i === mesSel) return '#2e6f4c';
+    return (v > 0 && v === maxMes) ? '#b85d4b' : '#b88b5a';
+  });
+}
+
+function atualizarDestaqueChMensal() {
+  const ch = graficosAtivos.chMensal;
+  if (!ch) return;
+  const contMes = livrosPorMesStats.map(arr => arr.length);
+  const maxMes = Math.max.apply(null, contMes);
+  ch.data.datasets[0].backgroundColor = calcularCoresChMensal(contMes, maxMes, mesSelecionadoStats);
+  ch.update();
+}
+
+function fecharDrilldownMes(atualizarGrafico) {
+  mesSelecionadoStats = -1;
+  const box = document.getElementById('monthDrilldown');
+  if (box) box.classList.remove('open');
+  if (atualizarGrafico !== false) atualizarDestaqueChMensal();
+}
+
+function abrirDrilldownMes(mesIdx, silencioso) {
+  const mesesCompletos = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  const lista = (livrosPorMesStats[mesIdx] || []).slice().sort((a, b) => (brParaIso(b.termino) || '').localeCompare(brParaIso(a.termino) || ''));
+  const box = document.getElementById('monthDrilldown');
+  const titleEl = document.getElementById('monthDdTitle');
+  const listEl = document.getElementById('monthDdList');
+  if (!box || !titleEl || !listEl || !lista.length) return;
+
+  mesSelecionadoStats = mesIdx;
+  const filtroAno = document.getElementById('statsAnoFiltro').value;
+  const sufixoAno = filtroAno === 'todos' ? ' (todos os anos)' : ' de ' + filtroAno;
+  titleEl.textContent = '📅 ' + mesesCompletos[mesIdx] + sufixoAno + ' — ' + lista.length + (lista.length === 1 ? ' livro' : ' livros');
+
+  listEl.innerHTML = '';
+  lista.forEach(l => {
+    const row = document.createElement('div');
+    row.className = 'month-book-row';
+    row.onclick = () => abrirModalLivro(l);
+
+    const info = document.createElement('div');
+    info.className = 'month-book-info';
+
+    const name = document.createElement('div');
+    name.className = 'month-book-name';
+    name.textContent = (l.bibVida ? '🏆 ' : '') + l.titulo;
+
+    const meta = document.createElement('div');
+    meta.className = 'month-book-meta';
+    meta.textContent = [l.autor, l.termino, l.formato].filter(Boolean).join(' • ');
+
+    info.appendChild(name);
+    info.appendChild(meta);
+    row.appendChild(info);
+
+    if (l.nota >= 1 && l.nota <= 5) {
+      const stars = document.createElement('span');
+      stars.className = 'cat-stars';
+      stars.textContent = '★'.repeat(l.nota);
+      row.appendChild(stars);
+    }
+
+    listEl.appendChild(row);
+  });
+
+  box.classList.add('open');
+  if (!silencioso) {
+    atualizarDestaqueChMensal();
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
 function renderNerdStats() {
   if (!dadosGlobais || typeof Chart === 'undefined') return;
   const filtroAno = document.getElementById('statsAnoFiltro').value;
@@ -1267,21 +1346,30 @@ function renderNerdStats() {
 
   destruirGrafico('chMensal');
   const mesesLabels = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-  const contMes = new Array(12).fill(0);
+  const mesesCompletos = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  livrosPorMesStats = Array.from({ length: 12 }, () => []);
   let totalComData = 0;
   lidos.forEach(l => {
     const iso = brParaIso(l.termino);
     if (iso) {
       const mesIdx = parseInt(iso.substring(5, 7), 10) - 1;
-      if (mesIdx >= 0 && mesIdx < 12) { contMes[mesIdx]++; totalComData++; }
+      if (mesIdx >= 0 && mesIdx < 12) { livrosPorMesStats[mesIdx].push(l); totalComData++; }
     }
   });
+  const contMes = livrosPorMesStats.map(arr => arr.length);
   const maxMes = Math.max.apply(null, contMes);
+
+  if (filtroAnoStatsAtual !== filtroAno) {
+    filtroAnoStatsAtual = filtroAno;
+    mesSelecionadoStats = -1;
+    fecharDrilldownMes(false);
+  }
+
   const subMensal = document.getElementById('subMensal');
   if (subMensal) {
-    subMensal.textContent = filtroAno === 'todos'
+    subMensal.textContent = (filtroAno === 'todos'
       ? 'Sazonalidade histórica — total concluído por mês somando todos os anos (' + totalComData + ' livros com data de término)'
-      : 'Livros concluídos mês a mês em ' + filtroAno + ' (' + totalComData + ' com data de término)';
+      : 'Livros concluídos mês a mês em ' + filtroAno + ' (' + totalComData + ' com data de término)') + ' • Clique em um mês para ver os livros';
   }
   graficosAtivos.chMensal = new Chart(document.getElementById('chMensal'), {
     type: 'bar',
@@ -1290,12 +1378,35 @@ function renderNerdStats() {
       datasets: [{
         label: 'Livros concluídos',
         data: contMes,
-        backgroundColor: contMes.map(v => (v > 0 && v === maxMes) ? '#b85d4b' : '#b88b5a'),
+        backgroundColor: calcularCoresChMensal(contMes, maxMes, mesSelecionadoStats),
         borderRadius: 6
       }]
     },
     options: {
       responsive: true, maintainAspectRatio: false,
+      onHover: function(evt, els) {
+        if (evt.native && evt.native.target) {
+          evt.native.target.style.cursor = els.length ? 'pointer' : 'default';
+        }
+      },
+      onClick: function(evt, els) {
+        let hit = els;
+        if (!hit.length && this.getElementsAtEventForMode) {
+          hit = this.getElementsAtEventForMode(evt, 'index', { intersect: false }, true);
+        }
+        if (!hit.length) return;
+        const idx = hit[0].index;
+        if (idx === mesSelecionadoStats) {
+          fecharDrilldownMes(true);
+          return;
+        }
+        if (!livrosPorMesStats[idx] || !livrosPorMesStats[idx].length) {
+          fecharDrilldownMes(true);
+          showToast('Nenhum livro concluído em ' + mesesCompletos[idx] + '.');
+          return;
+        }
+        abrirDrilldownMes(idx);
+      },
       scales: {
         x: { grid: { display: false } },
         y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: gridColor } }
@@ -1303,6 +1414,12 @@ function renderNerdStats() {
       plugins: { legend: { display: false } }
     }
   });
+
+  if (mesSelecionadoStats >= 0 && livrosPorMesStats[mesSelecionadoStats] && livrosPorMesStats[mesSelecionadoStats].length) {
+    abrirDrilldownMes(mesSelecionadoStats, true);
+  } else {
+    fecharDrilldownMes(false);
+  }
 
   destruirGrafico('chAnos');
   const anosC = (dadosGlobais.abasLeitura || []).slice().reverse();

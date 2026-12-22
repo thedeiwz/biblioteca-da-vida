@@ -143,6 +143,13 @@
         <h3 class="chart-title">Ritmo Mensal de Leituras</h3>
         <div class="chart-sub" id="subMensal">Livros concluídos mês a mês (pela data de término)</div>
         <div class="chart-box"><canvas id="chMensal"></canvas></div>
+        <div class="month-drilldown" id="monthDrilldown">
+          <div class="month-dd-head">
+            <div class="month-dd-title" id="monthDdTitle"></div>
+            <button type="button" class="btn-pill" style="padding:5px 12px; font-size:12px;" onclick="fecharDrilldownMes()">✕ Fechar</button>
+          </div>
+          <div class="month-dd-list" id="monthDdList"></div>
+        </div>
       </div>
       <div class="chart-card span-2">
         <h3 class="chart-title">Evolução de Leituras por Ano</h3>
