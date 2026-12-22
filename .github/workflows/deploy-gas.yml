@@ -1,0 +1,81 @@
+name: Sincronizar Google Apps Script (clasp)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps-script/**/*.gs'
+      - 'apps-script/**/*.js'
+      - 'apps-script/appsscript.json'
+  workflow_dispatch:
+    inputs:
+      deploy_description:
+        description: 'Descrição da versão (usada se GAS_DEPLOYMENT_ID estiver configurado)'
+        required: false
+        default: 'Deploy automático via GitHub Actions'
+
+jobs:
+  push-gas:
+    name: Enviar código para o Google Apps Script
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Verificar pré-requisitos (secrets e arquivos)
+        id: check
+        env:
+          HAS_CLASPRC: ${{ secrets.CLASPRC_JSON != '' }}
+          HAS_SCRIPT_ID: ${{ secrets.GAS_SCRIPT_ID != '' }}
+        run: |
+          if [ "$HAS_CLASPRC" != "true" ] || [ "$HAS_SCRIPT_ID" != "true" ]; then
+            echo "::notice::Secrets CLASPRC_JSON e/ou GAS_SCRIPT_ID ainda não configurados. Consulte apps-script/README.md para concluir a ativação."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! ls apps-script/*.gs apps-script/*.js >/dev/null 2>&1; then
+            echo "::notice::Nenhum arquivo .gs ou .js encontrado em apps-script/. Rode 'clasp clone' conforme apps-script/README.md."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Configurar Node.js 22
+        if: steps.check.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Instalar @google/clasp
+        if: steps.check.outputs.ready == 'true'
+        run: npm install -g @google/clasp
+
+      - name: Configurar credenciais temporárias do clasp
+        if: steps.check.outputs.ready == 'true'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          GAS_SCRIPT_ID: ${{ secrets.GAS_SCRIPT_ID }}
+        run: |
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          chmod 600 "$HOME/.clasprc.json"
+          cat <<EOF > apps-script/.clasp.json
+          {
+            "scriptId": "${GAS_SCRIPT_ID}",
+            "rootDir": "."
+          }
+          EOF
+
+      - name: Enviar código (clasp push)
+        if: steps.check.outputs.ready == 'true'
+        working-directory: apps-script
+        run: clasp push --force
+
+      - name: Atualizar implantação Web App existente (se GAS_DEPLOYMENT_ID configurado)
+        if: steps.check.outputs.ready == 'true' && secrets.GAS_DEPLOYMENT_ID != ''
+        working-directory: apps-script
+        env:
+          GAS_DEPLOYMENT_ID: ${{ secrets.GAS_DEPLOYMENT_ID }}
+          DEPLOY_DESC: ${{ github.event.inputs.deploy_description || github.event.head_commit.message || 'Atualização automática' }}
+        run: clasp deploy -i "$GAS_DEPLOYMENT_ID" -d "$DEPLOY_DESC"

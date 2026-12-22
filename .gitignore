@@ -1,0 +1,11 @@
+# Credenciais e IDs do clasp (NUNCA versionar!)
+.clasprc.json
+**/.clasprc.json
+.clasp.json
+apps-script/.clasp.json
+
+# Dependências e arquivos de sistema
+node_modules/
+.DS_Store
+Thumbs.db
+*.log

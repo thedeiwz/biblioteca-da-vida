@@ -1,5 +1,5 @@
-const CACHE_NAME = 'bib-vida-v3-shell-1';
-const SHELL_FILES = ['./', './index.html', './manifest.json'];
+const CACHE_NAME = 'bib-vida-v4-shell-1';
+const SHELL_FILES = ['./', './index.html', './style.css', './app.js', './manifest.json'];
 
 self.addEventListener('install', event => {
   event.waitUntil(

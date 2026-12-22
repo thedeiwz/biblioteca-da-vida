@@ -1,0 +1,8 @@
+**/**
+!*.gs
+!*.js
+!appsscript.json
+README.md
+.clasp.json
+.clasp.json.example
+.claspignore
