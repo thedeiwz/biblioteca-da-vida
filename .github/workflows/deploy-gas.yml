@@ -73,9 +73,14 @@ jobs:
         run: clasp push --force
 
       - name: Atualizar implantação Web App existente (se GAS_DEPLOYMENT_ID configurado)
-        if: steps.check.outputs.ready == 'true' && secrets.GAS_DEPLOYMENT_ID != ''
+        if: steps.check.outputs.ready == 'true'
         working-directory: apps-script
         env:
           GAS_DEPLOYMENT_ID: ${{ secrets.GAS_DEPLOYMENT_ID }}
           DEPLOY_DESC: ${{ github.event.inputs.deploy_description || github.event.head_commit.message || 'Atualização automática' }}
-        run: clasp deploy -i "$GAS_DEPLOYMENT_ID" -d "$DEPLOY_DESC"
+        run: |
+          if [ -z "$GAS_DEPLOYMENT_ID" ]; then
+            echo "::notice::GAS_DEPLOYMENT_ID não configurado — apenas clasp push executado."
+            exit 0
+          fi
+          clasp deploy -i "$GAS_DEPLOYMENT_ID" -d "$DEPLOY_DESC"
