@@ -35,7 +35,7 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if ! ls apps-script/*.gs apps-script/*.js >/dev/null 2>&1; then
+          if ! compgen -G "apps-script/*.gs" >/dev/null && ! compgen -G "apps-script/*.js" >/dev/null; then
             echo "::notice::Nenhum arquivo .gs ou .js encontrado em apps-script/. Rode 'clasp clone' conforme apps-script/README.md."
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
