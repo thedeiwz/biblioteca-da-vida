@@ -1,0 +1,717 @@
+/**
+ * ============================================================
+ * BIBLIOTECA DA VIDA — BACKEND API (GOOGLE APPS SCRIPT)
+ * ============================================================
+ * Propriedades obrigatórias em Configurações do projeto → Propriedades do script:
+ *   - API_PIN        : PIN secreto usado pelo PWA
+ *   - GEMINI_API_KEY : Chave da API Gemini (Barista IA e identificação de capa)
+ *   - PASTA_STORY_ID : ID da pasta no Google Drive com os 7 PNGs do Estúdio de Story
+ */
+
+/* ================= SEGREDOS & UTILITÁRIOS ================= */
+
+function getSecret_(chave, obrigatorio) {
+  const val = PropertiesService.getScriptProperties().getProperty(chave);
+  const limpo = String(val || '').trim();
+  if (obrigatorio && !limpo) {
+    throw new Error('Propriedade "' + chave + '" não configurada em Configurações do projeto → Propriedades do script.');
+  }
+  return limpo;
+}
+
+function jsonResponse_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function normalizarTexto_(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function toNumeroSeguro_(val) {
+  if (val === '' || val === null || val === undefined) return '';
+  const n = Number(val);
+  return (isFinite(n) && n > 0) ? n : '';
+}
+
+function parseDataIso_(iso) {
+  const txt = String(iso || '').trim();
+  if (!txt) return '';
+  const m = txt.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
+function parseMinutosAudio_(txt) {
+  const s = String(txt || '').trim();
+  const m = s.match(/^(\d{1,3}):(\d{2})(?::(\d{2}))?$/);
+  if (!m) return 0;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+function getAbasDeAnos_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return ss.getSheets()
+    .map(sheet => sheet.getName())
+    .filter(nome => /^\d{4}$/.test(nome))
+    .sort((a, b) => Number(b) - Number(a));
+}
+
+function getAbasLeitura_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const anos = getAbasDeAnos_();
+  if (ss.getSheetByName('2019 e anteriores')) {
+    anos.push('2019 e anteriores');
+  }
+  return anos;
+}
+
+function encontrarProximaLinhaVazia_(sheet) {
+  const ultimaLinha = Math.max(sheet.getLastRow(), 4);
+  const valoresColA = sheet.getRange(4, 1, ultimaLinha - 3, 1).getValues();
+  for (let i = 0; i < valoresColA.length; i++) {
+    if (valoresColA[i][0] === '' || valoresColA[i][0] === null) {
+      return i + 4;
+    }
+  }
+  return ultimaLinha + 1;
+}
+
+function removerDePendentesPorTitulo_(titulo) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Pendentes');
+  if (!sheet) return false;
+
+  const ultima = sheet.getLastRow();
+  if (ultima < 3) return false;
+
+  const alvo = normalizarTexto_(titulo);
+  if (!alvo) return false;
+
+  const titulos = sheet.getRange(3, 1, ultima - 2, 1).getValues();
+  for (let i = 0; i < titulos.length; i++) {
+    if (normalizarTexto_(titulos[i][0]) === alvo) {
+      sheet.deleteRow(i + 3);
+      return true;
+    }
+  }
+  return false;
+}
+
+/* ================= ROTEAMENTO WEB APP (GET / POST) ================= */
+
+function doGet(e) {
+  try {
+    const p = (e && e.parameter) ? e.parameter : {};
+    const action = p.action || '';
+
+    if (!action) {
+      return jsonResponse_({ ok: true, app: 'Biblioteca da Vida API 3.0 online' });
+    }
+    if (p.pin !== getSecret_('API_PIN', true)) {
+      return jsonResponse_({ ok: false, erro: 'PIN incorreto.' });
+    }
+
+    if (action === 'ping') {
+      return jsonResponse_({ ok: true, msg: 'Conectado à Biblioteca da Vida!' });
+    }
+    if (action === 'dados') {
+      return jsonResponse_({ ok: true, data: getDadosBibliotecaV2() });
+    }
+    if (action === 'story_assets') {
+      return jsonResponse_({ ok: true, data: getAssetsStory2027() });
+    }
+    if (action === 'img_base64') {
+      return jsonResponse_({ ok: true, data: buscarImagemBase64(p.url || '') });
+    }
+
+    return jsonResponse_({ ok: false, erro: 'Ação desconhecida: ' + action });
+  } catch (err) {
+    return jsonResponse_({ ok: false, erro: err.message });
+  }
+}
+
+function doPost(e) {
+  try {
+    const bruto = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    const body = JSON.parse(bruto);
+
+    if (body.pin !== getSecret_('API_PIN', true)) {
+      return jsonResponse_({ ok: false, erro: 'PIN incorreto.' });
+    }
+
+    const action = body.action || '';
+    const dados = body.dados || {};
+
+    if (action === 'novo_livro') {
+      return jsonResponse_({ ok: true, data: salvarNovoLivro(dados) });
+    }
+    if (action === 'editar_livro') {
+      return jsonResponse_({ ok: true, data: editarLivro(dados) });
+    }
+    if (action === 'concluir') {
+      return jsonResponse_({ ok: true, data: salvarConclusao(dados) });
+    }
+    if (action === 'avaliar') {
+      return jsonResponse_({ ok: true, data: salvarAvaliacao(dados) });
+    }
+    if (action === 'iniciar_pendente') {
+      return jsonResponse_({ ok: true, data: iniciarLivroPendente(dados) });
+    }
+    if (action === 'salvar_capa') {
+      return jsonResponse_({ ok: true, data: salvarCapaLivro(dados.aba, dados.linha, dados.url) });
+    }
+    if (action === 'salvar_progresso') {
+      return jsonResponse_({ ok: true, data: salvarProgressoLivro(dados) });
+    }
+    if (action === 'identificar_capa') {
+      return jsonResponse_({ ok: true, data: identificarLivroPelaCapa_(dados) });
+    }
+    if (action === 'curador_ia') {
+      return jsonResponse_({ ok: true, data: consultarCuradorIA_(dados) });
+    }
+
+    return jsonResponse_({ ok: false, erro: 'Ação POST desconhecida: ' + action });
+  } catch (err) {
+    return jsonResponse_({ ok: false, erro: err.message });
+  }
+}
+
+/* ================= LEITURA COMPLETA DO ACERVO ================= */
+
+function getDadosBibliotecaV2() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const abasLeitura = getAbasLeitura_();
+  const livros = [];
+
+  let totalLidos = 0;
+  let totalLendo = 0;
+  let totalPaginas = 0;
+  let totalMinutosAudio = 0;
+  let totalBibVida = 0;
+
+  const autoresSet = {};
+  const nacSet = {};
+  let anoMaisAntigo = 9999;
+  let anoMaisRecente = 0;
+
+  // 1) Abas de leitura (anos + 2019 e anteriores)
+  abasLeitura.forEach(nomeAba => {
+    const sheet = ss.getSheetByName(nomeAba);
+    if (!sheet) return;
+
+    const ultimaLinha = sheet.getLastRow();
+    if (ultimaLinha < 4) return;
+
+    const numLinhas = ultimaLinha - 3;
+    const maxCols = Math.min(sheet.getMaxColumns(), 25);
+    const display = sheet.getRange(4, 1, numLinhas, maxCols).getDisplayValues();
+    const rawVals = sheet.getRange(4, 1, numLinhas, Math.min(maxCols, 18)).getValues();
+
+    for (let i = 0; i < display.length; i++) {
+      const r = display[i];
+      const raw = rawVals[i];
+      const titulo = (r[0] || '').trim();
+      if (!titulo) continue;
+
+      const autor = (r[1] || '').trim();
+      const nac = (r[2] || '').trim();
+      const inicio = (r[3] || '').trim();
+      const termino = (r[4] || '').trim();
+      const formato = (r[7] || '').trim() || 'Físico';
+      const paginas = toNumeroSeguro_(raw[8]);
+      const horas = (r[9] || '').trim();
+      const anoPub = toNumeroSeguro_(raw[6]);
+      const nota = toNumeroSeguro_(raw[10]);
+      const bibVida = raw[13] === true;
+
+      const estaLendo = (nomeAba !== '2019 e anteriores') && Boolean(inicio) && !termino;
+      const status = estaLendo ? 'lendo' : 'lido';
+
+      if (status === 'lendo') totalLendo++;
+      else totalLidos++;
+
+      if (paginas) totalPaginas += paginas;
+      if (horas) totalMinutosAudio += parseMinutosAudio_(horas);
+      if (bibVida) totalBibVida++;
+
+      if (autor && autor !== '?') autoresSet[autor.toLowerCase()] = true;
+      if (nac && nac !== '?') nacSet[nac.toLowerCase()] = true;
+      if (anoPub && anoPub >= 1000 && anoPub <= 2100) {
+        if (anoPub < anoMaisAntigo) anoMaisAntigo = anoPub;
+        if (anoPub > anoMaisRecente) anoMaisRecente = anoPub;
+      }
+
+      livros.push({
+        id: nomeAba + '_' + (i + 4),
+        aba: nomeAba,
+        linha: i + 4,
+        status: status,
+        titulo: titulo,
+        autor: autor,
+        nacionalidade: nac,
+        inicio: inicio,
+        termino: termino,
+        diasLeitura: (r[5] || '').trim(),
+        anoPublicacao: anoPub,
+        formato: formato,
+        paginas: paginas,
+        horas: horas,
+        nota: nota,
+        recomenda: (r[11] || '').trim(),
+        releria: (r[12] || '').trim(),
+        bibVida: bibVida,
+        intEmocional: toNumeroSeguro_(raw[14]),
+        intIntelectual: toNumeroSeguro_(raw[15]),
+        ritmo: (r[16] || '').trim(),
+        dificuldade: toNumeroSeguro_(raw[17]),
+        keywords: (r[18] || '').trim(),
+        temaPrincipal: (r[19] || '').trim(),
+        oQueAmpliou: (r[20] || '').trim(),
+        aindaPenso: (r[21] || '').trim(),
+        queroConversar: (r[22] || '').trim(),
+        capa: maxCols >= 24 ? (r[23] || '').trim() : '',
+        progresso: maxCols >= 25 ? (r[24] || '').trim() : '',
+        prioridade: ''
+      });
+    }
+  });
+
+  // 2) Aba Pendentes (linha 3 em diante, cols A–F)
+  let totalPendentes = 0;
+  const sheetPend = ss.getSheetByName('Pendentes');
+  if (sheetPend && sheetPend.getLastRow() >= 3) {
+    const vals = sheetPend.getRange(3, 1, sheetPend.getLastRow() - 2, 6).getValues();
+    for (let i = 0; i < vals.length; i++) {
+      const r = vals[i];
+      const titulo = String(r[0] || '').trim();
+      if (!titulo) continue;
+
+      totalPendentes++;
+      livros.push({
+        id: 'Pendentes_' + (i + 3),
+        aba: 'Pendentes',
+        linha: i + 3,
+        status: 'pendente',
+        titulo: titulo,
+        autor: String(r[1] || '').trim(),
+        nacionalidade: '',
+        inicio: '',
+        termino: '',
+        diasLeitura: '',
+        anoPublicacao: toNumeroSeguro_(r[3]),
+        formato: String(r[5] || 'Físico').trim(),
+        paginas: toNumeroSeguro_(r[2]),
+        horas: '',
+        nota: '',
+        recomenda: '',
+        releria: '',
+        bibVida: false,
+        intEmocional: '',
+        intIntelectual: '',
+        ritmo: '',
+        dificuldade: '',
+        keywords: '',
+        temaPrincipal: '',
+        oQueAmpliou: '',
+        aindaPenso: '',
+        queroConversar: '',
+        capa: '',
+        progresso: '',
+        prioridade: String(r[4] || 'Média').trim()
+      });
+    }
+  }
+
+  return {
+    abasLeitura: abasLeitura,
+    stats: {
+      totalLidos: totalLidos,
+      totalLendo: totalLendo,
+      totalPendentes: totalPendentes,
+      totalAcervo: totalLidos + totalLendo + totalPendentes,
+      totalPaginas: totalPaginas,
+      totalMinutosAudio: totalMinutosAudio,
+      totalBibVida: totalBibVida,
+      autoresUnicos: Object.keys(autoresSet).length,
+      paisesUnicos: Object.keys(nacSet).length,
+      anoMaisAntigo: anoMaisAntigo < 9999 ? anoMaisAntigo : '',
+      anoMaisRecente: anoMaisRecente > 0 ? anoMaisRecente : ''
+    },
+    livros: livros
+  };
+}
+
+/* ================= ESCRITA / CRUD DE LIVROS ================= */
+
+function salvarNovoLivro(dados) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(dados.anoAba);
+  if (!sheet) throw new Error('A aba "' + dados.anoAba + '" não foi encontrada.');
+
+  const linha = encontrarProximaLinhaVazia_(sheet);
+  const dataInicio = parseDataIso_(dados.inicio);
+
+  sheet.getRange(linha, 1, 1, 4).setValues([[
+    String(dados.titulo || '').trim(),
+    String(dados.autor || '').trim(),
+    String(dados.nacionalidade || '').trim(),
+    dataInicio
+  ]]);
+
+  if (dataInicio) {
+    sheet.getRange(linha, 4).setNumberFormat('dd/MM/yyyy');
+  }
+  sheet.getRange(linha, 6).setNumberFormat('0');
+
+  const formato = String(dados.formato || 'Físico').trim();
+  const paginas = (formato !== 'Audio' && dados.paginas) ? Number(dados.paginas) : '';
+  const horas = (formato === 'Audio' && dados.horas) ? String(dados.horas).trim() : '';
+  const anoPub = dados.anoPublicacao ? Number(dados.anoPublicacao) : '';
+
+  sheet.getRange(linha, 7, 1, 4).setValues([[
+    anoPub,
+    formato,
+    paginas,
+    horas
+  ]]);
+
+  if (dados.capa && String(dados.capa).trim() !== '') {
+    sheet.getRange(linha, 24).setValue(String(dados.capa).trim().replace(/^http:\/\//i, 'https://'));
+  }
+
+  let avisoPendente = '';
+  if (!dados.ignorarAutoRemocaoPendentes) {
+    if (removerDePendentesPorTitulo_(dados.titulo)) {
+      avisoPendente = ' (removido de Pendentes!)';
+    }
+  }
+
+  return {
+    sucesso: true,
+    mensagem: '"' + String(dados.titulo || '').trim() + '" adicionado na aba ' + dados.anoAba + ' (linha ' + linha + ')!' + avisoPendente
+  };
+}
+
+/**
+ * Edita os dados cadastrais de um livro existente (abas anuais, '2019 e anteriores' ou 'Pendentes')
+ * preservando a coluna F (fórmula de dias de leitura) e validando a linha antes de sobrescrever.
+ */
+function editarLivro(dados) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const nomeAba = String(dados.aba || '').trim();
+  const sheet = ss.getSheetByName(nomeAba);
+  if (!sheet) throw new Error('A aba "' + nomeAba + '" não foi encontrada.');
+
+  const linha = Number(dados.linha);
+  const linhaMin = nomeAba === 'Pendentes' ? 3 : 4;
+  if (!linha || linha < linhaMin) throw new Error('Linha inválida para edição.');
+
+  const titulo = String(dados.titulo || '').trim();
+  if (!titulo) throw new Error('O título do livro é obrigatório.');
+
+  // Blindagem contra deslocamento de linhas na planilha
+  if (dados.tituloOriginal) {
+    const atualNaPlanilha = String(sheet.getRange(linha, 1).getValue() || '').trim();
+    if (normalizarTexto_(atualNaPlanilha) !== normalizarTexto_(dados.tituloOriginal)) {
+      throw new Error('A linha deste livro mudou na planilha. Toque em ↻ para sincronizar antes de editar.');
+    }
+  }
+
+  const autor = String(dados.autor || '').trim();
+  const formato = String(dados.formato || 'Físico').trim();
+  const anoPub = dados.anoPublicacao ? Number(dados.anoPublicacao) : '';
+
+  if (nomeAba === 'Pendentes') {
+    const paginasPend = (formato !== 'Audio' && dados.paginas) ? Number(dados.paginas) : '';
+    const prioridade = String(dados.prioridade || 'Média').trim();
+    sheet.getRange(linha, 1, 1, 6).setValues([[
+      titulo,
+      autor,
+      paginasPend,
+      anoPub,
+      prioridade,
+      formato
+    ]]);
+    return {
+      sucesso: true,
+      mensagem: '"' + titulo + '" atualizado em Pendentes!'
+    };
+  }
+
+  const nacionalidade = String(dados.nacionalidade || '').trim();
+  sheet.getRange(linha, 1, 1, 3).setValues([[titulo, autor, nacionalidade]]);
+
+  if (nomeAba === '2019 e anteriores') {
+    sheet.getRange(linha, 4).setValue(String(dados.inicio || '').trim());
+  } else {
+    const dataInicio = parseDataIso_(dados.inicio);
+    const cellIni = sheet.getRange(linha, 4);
+    cellIni.setValue(dataInicio);
+    if (dataInicio) cellIni.setNumberFormat('dd/MM/yyyy');
+
+    const dataTermino = parseDataIso_(dados.termino);
+    const cellFim = sheet.getRange(linha, 5);
+    cellFim.setValue(dataTermino);
+    if (dataTermino) cellFim.setNumberFormat('dd/MM/yyyy');
+
+    sheet.getRange(linha, 6).setNumberFormat('0');
+  }
+
+  const paginas = (formato !== 'Audio' && dados.paginas) ? Number(dados.paginas) : '';
+  const horas = (formato === 'Audio' && dados.horas) ? String(dados.horas).trim() : '';
+  sheet.getRange(linha, 7, 1, 4).setValues([[
+    anoPub,
+    formato,
+    paginas,
+    horas
+  ]]);
+
+  if (dados.capa !== undefined) {
+    const urlCapa = String(dados.capa || '').trim().replace(/^http:\/\//i, 'https://');
+    sheet.getRange(linha, 24).setValue(urlCapa);
+  }
+
+  return {
+    sucesso: true,
+    mensagem: '"' + titulo + '" atualizado na aba ' + nomeAba + '!'
+  };
+}
+
+function salvarConclusao(dados) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(dados.anoAba);
+  if (!sheet) throw new Error('Aba não encontrada.');
+
+  const linha = Number(dados.linha);
+  const dataTermino = parseDataIso_(dados.termino);
+  const nota = dados.nota ? Number(dados.nota) : '';
+
+  sheet.getRange(linha, 5).setValue(dataTermino).setNumberFormat('dd/MM/yyyy');
+  sheet.getRange(linha, 6).setNumberFormat('0');
+  sheet.getRange(linha, 11).setValue(nota);
+
+  return {
+    sucesso: true,
+    mensagem: '"' + dados.titulo + '" concluído com sucesso!'
+  };
+}
+
+function salvarAvaliacao(dados) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(dados.anoAba);
+  if (!sheet) throw new Error('Aba não encontrada.');
+
+  const linha = Number(dados.linha);
+  const valoresLW = [[
+    dados.recomenda || '',
+    dados.releria || '',
+    Boolean(dados.bibVida),
+    dados.intEmocional ? Number(dados.intEmocional) : '',
+    dados.intIntelectual ? Number(dados.intIntelectual) : '',
+    dados.ritmo || '',
+    dados.dificuldade ? Number(dados.dificuldade) : '',
+    String(dados.keywords || '').trim(),
+    String(dados.temaPrincipal || '').trim(),
+    String(dados.oQueAmpliou || '').trim(),
+    dados.aindaPenso || '',
+    dados.queroConversar || ''
+  ]];
+
+  sheet.getRange(linha, 12, 1, 12).setValues(valoresLW);
+
+  return {
+    sucesso: true,
+    mensagem: 'Avaliação de "' + dados.titulo + '" salva na aba ' + dados.anoAba + '!'
+  };
+}
+
+function salvarCapaLivro(nomeAba, linha, urlCapa) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(nomeAba);
+  if (!sheet) throw new Error('Aba "' + nomeAba + '" não encontrada.');
+
+  const urlLimpa = String(urlCapa || '').trim().replace(/^http:\/\//i, 'https://');
+  sheet.getRange(Number(linha), 24).setValue(urlLimpa);
+  return urlLimpa;
+}
+
+function salvarProgressoLivro(dados) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(dados.anoAba);
+  if (!sheet) throw new Error('Aba não encontrada.');
+
+  const linha = Number(dados.linha);
+  sheet.getRange(linha, 25).setValue(String(dados.progresso || '').trim());
+
+  return {
+    sucesso: true,
+    mensagem: 'Progresso atualizado!'
+  };
+}
+
+function iniciarLivroPendente(dados) {
+  dados.ignorarAutoRemocaoPendentes = true;
+  const res = salvarNovoLivro(dados);
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheetPend = ss.getSheetByName('Pendentes');
+  let removido = false;
+
+  if (sheetPend && dados.linhaPendente) {
+    const linha = Number(dados.linhaPendente);
+    const tituloNaLinha = String(sheetPend.getRange(linha, 1).getValue() || '').trim();
+    if (normalizarTexto_(tituloNaLinha) === normalizarTexto_(dados.titulo)) {
+      sheetPend.deleteRow(linha);
+      removido = true;
+    } else {
+      removido = removerDePendentesPorTitulo_(dados.titulo);
+    }
+  }
+
+  return {
+    sucesso: true,
+    mensagem: res.mensagem + (removido ? ' Removido de Pendentes!' : '')
+  };
+}
+
+/* ================= ESTÚDIO DE STORY (2027) ================= */
+
+function getAssetsStory2027() {
+  const folder = DriveApp.getFolderById(getSecret_('PASTA_STORY_ID', true));
+  const files = folder.getFiles();
+  const esperados = {
+    'fundo.png': 'fundo',
+    'flor.png': 'flor',
+    'fisico.png': 'fisico',
+    'ebook.png': 'ebook',
+    'audio.png': 'audio',
+    'aprovado.png': 'aprovado',
+    'reprovado.png': 'reprovado'
+  };
+
+  const assets = {};
+  while (files.hasNext()) {
+    const file = files.next();
+    const nome = file.getName().toLowerCase().trim();
+    if (esperados[nome]) {
+      const blob = file.getBlob();
+      const mime = blob.getContentType() || 'image/png';
+      assets[esperados[nome]] = 'data:' + mime + ';base64,' + Utilities.base64Encode(blob.getBytes());
+    }
+  }
+
+  const faltando = Object.keys(esperados).filter(k => !assets[esperados[k]]);
+  return { assets: assets, faltando: faltando };
+}
+
+function buscarImagemBase64(url) {
+  if (!url) return '';
+  try {
+    const resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+    if (resp.getResponseCode() !== 200) return '';
+    const blob = resp.getBlob();
+    const mime = blob.getContentType() || 'image/jpeg';
+    return 'data:' + mime + ';base64,' + Utilities.base64Encode(blob.getBytes());
+  } catch (e) {
+    return '';
+  }
+}
+
+/* ================= INTELIGÊNCIA ARTIFICIAL (GEMINI) ================= */
+
+function chamarGemini35_(parts, temperature) {
+  const apiKey = getSecret_('GEMINI_API_KEY', true);
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' + encodeURIComponent(apiKey);
+  const payload = {
+    contents: [{ parts: parts }],
+    generationConfig: {
+      temperature: typeof temperature === 'number' ? temperature : 0.2,
+      responseMimeType: 'application/json'
+    }
+  };
+
+  const resp = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+
+  const code = resp.getResponseCode();
+  const bodyText = resp.getContentText();
+  if (code !== 200) {
+    let detalhe = bodyText.substring(0, 160);
+    try {
+      const errObj = JSON.parse(bodyText);
+      if (errObj.error && errObj.error.message) detalhe = errObj.error.message;
+    } catch (e) {}
+    throw new Error('Gemini (' + code + '): ' + detalhe);
+  }
+
+  const json = JSON.parse(bodyText);
+  const texto = json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts && json.candidates[0].content.parts[0]
+    ? json.candidates[0].content.parts[0].text
+    : '{}';
+  return JSON.parse(texto.replace(/```json|```/gi, '').trim());
+}
+
+function identificarLivroPelaCapa_(dados) {
+  const raw = String(dados.imagemBase64 || '').trim();
+  if (!raw) throw new Error('Nenhuma imagem recebida.');
+
+  const b64 = raw.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+  const prompt = 'Analise esta foto de capa de livro. Retorne APENAS um JSON válido com as chaves "titulo" e "autor", exatamente no idioma/edição que aparece na capa (sem subtítulos longos). Se não for um livro, retorne {"titulo":"","autor":""}.';
+
+  const parsed = chamarGemini35_([
+    { text: prompt },
+    { inlineData: { mimeType: 'image/jpeg', data: b64 } }
+  ], 0.1);
+
+  return {
+    titulo: String(parsed.titulo || '').trim(),
+    autor: String(parsed.autor || '').trim()
+  };
+}
+
+function consultarCuradorIA_(dados) {
+  const modo = String(dados.modo || 'vibe');
+  const lidos = dados.lidosRecentes || [];
+  const pendentes = dados.pendentes || [];
+  const excluir = String(dados.excluir || '').trim();
+
+  let objetivo = '';
+  let blocoExtra = '';
+
+  if (modo === 'vibe') {
+    objetivo = 'Escolha EXATAMENTE 3 livros DA LISTA DE PENDENTES que conversem muito bem com o que o leitor mais gostou nas leituras recentes. Use os títulos e autores exatos da lista de pendentes.';
+    blocoExtra = 'FILA DE PENDENTES DO LEITOR:\n' + JSON.stringify(pendentes) + '\n\n';
+  } else if (modo === 'contraste') {
+    objetivo = 'Escolha EXATAMENTE 3 livros DA LISTA DE PENDENTES que quebrem o padrão das últimas leituras para evitar monotonia. Use os títulos e autores exatos da lista de pendentes.';
+    blocoExtra = 'FILA DE PENDENTES DO LEITOR:\n' + JSON.stringify(pendentes) + '\n\n';
+  } else {
+    objetivo = 'Sugira EXATAMENTE 5 livros NOVOS que NÃO estejam na lista de exclusão abaixo: 3 muito alinhados ao gosto do leitor e 2 apostas ousadas fora da curva.';
+    blocoExtra = excluir
+      ? 'LISTA DE EXCLUSÃO (JÁ LIDOS OU NA FILA — PROIBIDO SUGERIR QUALQUER UM DESTES):\n' + excluir + '\n\n'
+      : '';
+  }
+
+  const prompt =
+    'Você é um Barista Literário experiente, caloroso e direto, conversando em português do Brasil.\n' +
+    'OBJETIVO: ' + objetivo + '\n\n' +
+    'ÚLTIMAS LEITURAS DO LEITOR:\n' + JSON.stringify(lidos) + '\n\n' +
+    blocoExtra +
+    'Retorne APENAS um JSON válido neste formato exato:\n' +
+    '{"resumoPerfil":"1 frase curta resumindo a fase literária atual do leitor","sugestoes":[{"titulo":"...","autor":"...","motivo":"2 frases curtas explicando por que esta leitura faz sentido agora","daFila":true}]}';
+
+  const parsed = chamarGemini35_([{ text: prompt }], 0.65);
+  return {
+    resumoPerfil: String(parsed.resumoPerfil || '').trim(),
+    sugestoes: Array.isArray(parsed.sugestoes) ? parsed.sugestoes.slice(0, 5) : []
+  };
+}

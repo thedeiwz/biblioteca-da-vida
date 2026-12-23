@@ -624,6 +624,56 @@
     </div>
   </div>
 
+  <!-- ================= MODAL 9: EDITAR DADOS DO LIVRO ================= -->
+  <div class="modal-backdrop" id="modalEditar" onclick="fecharSeFora(event, 'modalEditar')">
+    <div class="modal-card">
+      <button type="button" class="modal-close" onclick="fecharModal('modalEditar')">✕</button>
+      <h2 class="modal-heading">✏️ Editar Livro</h2>
+      <div class="modal-sub" id="editSub"></div>
+
+      <form id="formEditar" onsubmit="salvarEdicaoV3(event)">
+        <div class="form-grid">
+          <div class="full"><label class="f-label" for="editTitulo">Título *</label><input type="text" id="editTitulo" class="f-input" required placeholder="Nome do livro"></div>
+          <div><label class="f-label" for="editAutor">Autor *</label><input type="text" id="editAutor" class="f-input" required placeholder="Nome do autor" onblur="autoNacEditar(false)"></div>
+          <div id="grpEditNac">
+            <label class="f-label" for="editNac"><span>Nacionalidade</span><span id="editNacStatus" class="f-hint"></span></label>
+            <div class="input-row">
+              <input type="text" id="editNac" class="f-input" placeholder="Ex: Brasileiro...">
+              <button type="button" class="btn-pill" style="padding:0 12px;" onclick="autoNacEditar(true)">🔎</button>
+            </div>
+          </div>
+          <div id="grpEditPrio" style="display:none;">
+            <label class="f-label" for="editPrio">Prioridade</label>
+            <select id="editPrio" class="f-select">
+              <option value="Alta">Alta</option>
+              <option value="Média">Média</option>
+              <option value="Baixa">Baixa</option>
+            </select>
+          </div>
+          <div class="full">
+            <label class="f-label">Formato *</label>
+            <div class="seg-group">
+              <button type="button" class="seg-btn" data-efmt="Físico" onclick="setFormatoEditar('Físico')">Físico</button>
+              <button type="button" class="seg-btn" data-efmt="E-book" onclick="setFormatoEditar('E-book')">E-book</button>
+              <button type="button" class="seg-btn" data-efmt="Audio" onclick="setFormatoEditar('Audio')">Audio</button>
+            </div>
+          </div>
+          <div id="grpEditInicio"><label class="f-label" for="editInicio">Data de início</label><input type="date" id="editInicio" class="f-input"></div>
+          <div id="grpEditTermino"><label class="f-label" for="editTermino">Data de término</label><input type="date" id="editTermino" class="f-input"></div>
+          <div id="grpEditInicioTexto" class="full" style="display:none;"><label class="f-label" for="editInicioTexto">Momento da leitura</label><input type="text" id="editInicioTexto" class="f-input" placeholder="Ex: 2019, Infância..."></div>
+          <div><label class="f-label" for="editAnoPub">Ano de publicação</label><input type="number" id="editAnoPub" class="f-input" placeholder="2024" min="1000" max="2100"></div>
+          <div id="grpEditPags"><label class="f-label" for="editPags">Nº de páginas</label><input type="number" id="editPags" class="f-input" placeholder="320" min="1"></div>
+          <div id="grpEditHoras" style="display:none;"><label class="f-label" for="editHoras">Duração (HH:MM)</label><input type="text" id="editHoras" class="f-input" placeholder="10:35" pattern="^\d{1,3}:\d{2}(:\d{2})?$"></div>
+          <div id="grpEditCapa" class="full"><label class="f-label" for="editCapa">Link da capa</label><input type="url" id="editCapa" class="f-input" placeholder="https://..."></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-pill" onclick="fecharModal('modalEditar')">Cancelar</button>
+          <button type="submit" class="btn-pill btn-pill-primary" id="btnEditSalvar">Salvar Alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>

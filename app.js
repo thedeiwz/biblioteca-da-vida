@@ -147,7 +147,7 @@ window.onload = function() {
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
-      ['modalProgresso','modalStory','modalIniciar','modalSorteador','modalAvaliacao','modalConcluir','modalNovo','bookModal'].forEach(fecharModal);
+      ['modalEditar','modalProgresso','modalStory','modalIniciar','modalSorteador','modalAvaliacao','modalConcluir','modalNovo','bookModal'].forEach(fecharModal);
     }
   });
 
@@ -581,7 +581,9 @@ function abrirModalLivro(l) {
 
   const bar = document.getElementById('mActionBar');
   if (l.status === 'pendente') {
-    bar.innerHTML = '<button type="button" class="btn-pill btn-pill-green" onclick="iniciarDaFicha()">📖 Começar a ler agora</button>';
+    bar.innerHTML =
+      '<button type="button" class="btn-pill btn-pill-green" onclick="iniciarDaFicha()">📖 Começar a ler agora</button>' +
+      '<button type="button" class="btn-pill" onclick="abrirModalEditar()">✏️ Editar</button>';
   } else {
     const btns = [];
     if (l.status === 'lendo') {
@@ -590,6 +592,7 @@ function abrirModalLivro(l) {
     if (l.aba !== '2019 e anteriores') {
       btns.push('<button type="button" class="btn-pill ' + (l.status === 'lendo' ? '' : 'btn-pill-primary') + '" onclick="abrirModalConcluir()">' + (l.status === 'lendo' ? '✅ Concluir' : '⭐ Editar Nota') + '</button>');
     }
+    btns.push('<button type="button" class="btn-pill" onclick="abrirModalEditar()">✏️ Editar</button>');
     btns.push('<button type="button" class="btn-pill" onclick="abrirModalAvaliacao()">📝 Avaliar</button>');
     btns.push('<button type="button" class="btn-pill" onclick="toggleTrocarCapa()">🔄 Capa</button>');
     btns.push('<button type="button" class="btn-pill btn-pill-green" onclick="abrirEstudioStory(livroAberto)">📸 Story</button>');
@@ -1025,6 +1028,99 @@ async function salvarNovoV3(e) {
     fecharModal('modalNovo'); showToast('✅ ' + res.mensagem); carregarBiblioteca(true);
   } catch (err) { showToast('❌ ' + err.message); }
   finally { btn.disabled = false; btn.textContent = 'Salvar Livro'; }
+}
+
+/* ================= EDITAR DADOS DO LIVRO ================= */
+let livroEditando = null;
+let formatoEdit = 'Físico';
+
+function abrirModalEditar() {
+  if (!livroAberto) return;
+  const l = livroAberto;
+  livroEditando = l;
+  fecharModal('bookModal');
+
+  const isPend = l.status === 'pendente' || l.aba === 'Pendentes';
+  const isAntigo = l.aba === '2019 e anteriores';
+
+  document.getElementById('editSub').textContent = (isPend ? 'Fila de Pendentes' : 'Aba ' + l.aba) + ' • Linha ' + l.linha;
+  document.getElementById('editTitulo').value = l.titulo || '';
+  document.getElementById('editAutor').value = l.autor || '';
+  document.getElementById('editNac').value = l.nacionalidade || '';
+  document.getElementById('editNacStatus').textContent = '';
+  document.getElementById('editAnoPub').value = l.anoPublicacao || '';
+  document.getElementById('editPags').value = l.paginas || '';
+  document.getElementById('editHoras').value = l.horas || '';
+  document.getElementById('editCapa').value = l.capa || '';
+
+  const pNorm = normalizarPrioridade(l.prioridade);
+  document.getElementById('editPrio').value = pNorm === 'alta' ? 'Alta' : (pNorm === 'baixa' ? 'Baixa' : 'Média');
+
+  document.getElementById('grpEditNac').style.display = isPend ? 'none' : 'block';
+  document.getElementById('grpEditPrio').style.display = isPend ? 'block' : 'none';
+  document.getElementById('grpEditInicio').style.display = (!isPend && !isAntigo) ? 'block' : 'none';
+  document.getElementById('grpEditTermino').style.display = (!isPend && !isAntigo) ? 'block' : 'none';
+  document.getElementById('grpEditInicioTexto').style.display = isAntigo ? 'block' : 'none';
+  document.getElementById('grpEditCapa').style.display = isPend ? 'none' : 'block';
+
+  document.getElementById('editInicio').value = (!isPend && !isAntigo) ? brParaIso(l.inicio) : '';
+  document.getElementById('editTermino').value = (!isPend && !isAntigo) ? brParaIso(l.termino) : '';
+  document.getElementById('editInicioTexto').value = isAntigo ? (l.inicio || '') : '';
+
+  setFormatoEditar(l.formato || 'Físico');
+  abrirModal('modalEditar');
+}
+
+function setFormatoEditar(fmt) {
+  formatoEdit = fmt;
+  const isPend = livroEditando && (livroEditando.status === 'pendente' || livroEditando.aba === 'Pendentes');
+  document.querySelectorAll('.seg-btn[data-efmt]').forEach(b => b.classList.toggle('active', b.getAttribute('data-efmt') === fmt));
+  document.getElementById('grpEditPags').style.display = fmt === 'Audio' ? 'none' : 'block';
+  document.getElementById('grpEditHoras').style.display = (fmt === 'Audio' && !isPend) ? 'block' : 'none';
+}
+
+async function autoNacEditar(forcar) {
+  if (livroEditando && (livroEditando.status === 'pendente' || livroEditando.aba === 'Pendentes')) return;
+  const autor = document.getElementById('editAutor').value.trim(), campo = document.getElementById('editNac'), st = document.getElementById('editNacStatus');
+  if (!autor || (!forcar && campo.value.trim())) return;
+  st.textContent = 'buscando...';
+  const r = await consultarNacionalidadeAutor(autor);
+  if (r.valor) { campo.value = r.valor; st.textContent = r.origem; } else st.textContent = '';
+}
+
+async function salvarEdicaoV3(e) {
+  e.preventDefault();
+  if (!livroEditando) return;
+  const btn = document.getElementById('btnEditSalvar');
+  const isPend = livroEditando.status === 'pendente' || livroEditando.aba === 'Pendentes';
+  const isAntigo = livroEditando.aba === '2019 e anteriores';
+
+  btn.disabled = true; btn.textContent = 'Salvando...';
+  try {
+    const payload = {
+      aba: livroEditando.aba,
+      linha: livroEditando.linha,
+      tituloOriginal: livroEditando.titulo,
+      titulo: document.getElementById('editTitulo').value,
+      autor: document.getElementById('editAutor').value,
+      anoPublicacao: document.getElementById('editAnoPub').value,
+      formato: formatoEdit,
+      paginas: document.getElementById('editPags').value
+    };
+    if (isPend) {
+      payload.prioridade = document.getElementById('editPrio').value;
+    } else {
+      payload.nacionalidade = document.getElementById('editNac').value;
+      payload.inicio = isAntigo ? document.getElementById('editInicioTexto').value : document.getElementById('editInicio').value;
+      if (!isAntigo) payload.termino = document.getElementById('editTermino').value;
+      payload.horas = document.getElementById('editHoras').value;
+      payload.capa = document.getElementById('editCapa').value;
+    }
+
+    const res = await apiPost('editar_livro', payload);
+    fecharModal('modalEditar'); showToast('✅ ' + res.mensagem); carregarBiblioteca(true);
+  } catch (err) { showToast('❌ ' + err.message); }
+  finally { btn.disabled = false; btn.textContent = 'Salvar Alterações'; }
 }
 
 /* ================= CONCLUIR & AVALIAÇÃO ================= */
