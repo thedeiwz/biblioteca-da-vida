@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bib-vida-v4-shell-7';
+const CACHE_NAME = 'bib-vida-v4-shell-8';
 const SHELL_FILES = ['./', './index.html', './style.css', './app.js', './manifest.json'];
 
 self.addEventListener('install', event => {

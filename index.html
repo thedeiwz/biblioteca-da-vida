@@ -245,6 +245,37 @@
       <div class="onde-ler-box" id="mOndeLer" style="display:none;"></div>
       <div class="notes-block" id="mTemaBlock" style="display:none;"><h4>Tema principal & Keywords</h4><p id="mTema"></p></div>
       <div class="notes-block" id="mAmpliouBlock"><h4>O que ampliou em mim?</h4><p id="mAmpliou"></p></div>
+
+      <div class="cit-section" id="mCitacoesBlock" style="display:none;">
+        <div class="cit-header">
+          <h4 id="mCitacoesTitulo">💬 Citações Favoritas</h4>
+          <button type="button" class="btn-pill cit-add-btn" id="btnToggleCitForm" onclick="toggleFormCitacao()">➕ Nova citação</button>
+        </div>
+
+        <div class="cit-form-box" id="citFormBox">
+          <div class="cam-actions-row" style="margin-top:0; margin-bottom:10px;">
+            <label class="cam-btn" style="cursor:pointer;">
+              📷 Foto da Página (IA)
+              <input type="file" id="citFotoInput" accept="image/*" capture="environment" style="display:none;" onchange="aoEscolherImagemCitacao(event)">
+            </label>
+            <label class="cam-btn" style="cursor:pointer;">
+              🖼️ Print de E-book (IA)
+              <input type="file" id="citPrintInput" accept="image/*" style="display:none;" onchange="aoEscolherImagemCitacao(event)">
+            </label>
+          </div>
+          <div id="citOcrStatus" class="cit-ocr-status"></div>
+          <textarea id="citTexto" class="f-textarea" rows="3" placeholder="Escaneie uma página/print acima ou digite sua citação favorita..."></textarea>
+          <div class="cit-form-footer">
+            <input type="text" id="citPagina" class="f-input cit-pag-input" placeholder="Pág. ou pos. (opcional)">
+            <div class="cit-form-btns">
+              <button type="button" class="btn-pill" onclick="toggleFormCitacao(false)">Cancelar</button>
+              <button type="button" class="btn-pill btn-pill-primary" id="btnSalvarCitacao" onclick="salvarCitacaoUI()">💾 Salvar</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="cit-list" id="mCitacoesList"></div>
+      </div>
     </div>
   </div>
 

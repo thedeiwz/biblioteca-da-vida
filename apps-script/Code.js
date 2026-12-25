@@ -195,6 +195,15 @@ function doPost(e) {
     if (action === 'toggle_meta') {
       return jsonResponse_({ ok: true, data: salvarMetaLivro(dados) });
     }
+    if (action === 'transcrever_citacao') {
+      return jsonResponse_({ ok: true, data: transcreverCitacao_(dados) });
+    }
+    if (action === 'salvar_citacao') {
+      return jsonResponse_({ ok: true, data: salvarCitacao_(dados) });
+    }
+    if (action === 'excluir_citacao') {
+      return jsonResponse_({ ok: true, data: excluirCitacao_(dados) });
+    }
     if (action === 'identificar_capa') {
       return jsonResponse_({ ok: true, data: identificarLivroPelaCapa_(dados) });
     }
@@ -357,6 +366,27 @@ function getDadosBibliotecaV2() {
     }
   }
 
+  // 3) Aba Citacoes (linha 2 em diante, cols A–G)
+  const citacoes = [];
+  const sheetCit = ss.getSheetByName('Citacoes');
+  if (sheetCit && sheetCit.getLastRow() >= 2) {
+    const valsCit = sheetCit.getRange(2, 1, sheetCit.getLastRow() - 1, Math.min(sheetCit.getMaxColumns(), 7)).getDisplayValues();
+    for (let i = 0; i < valsCit.length; i++) {
+      const r = valsCit[i];
+      const texto = String(r[5] || '').trim();
+      if (!texto) continue;
+      citacoes.push({
+        id: String(r[0] || ('cit_row_' + (i + 2))).trim(),
+        chaveLivro: String(r[1] || '').trim(),
+        titulo: String(r[2] || '').trim(),
+        autor: String(r[3] || '').trim(),
+        pagina: String(r[4] || '').trim(),
+        citacao: texto,
+        data: String(r[6] || '').trim()
+      });
+    }
+  }
+
   return {
     abasLeitura: abasLeitura,
     stats: {
@@ -372,7 +402,8 @@ function getDadosBibliotecaV2() {
       anoMaisAntigo: anoMaisAntigo < 9999 ? anoMaisAntigo : '',
       anoMaisRecente: anoMaisRecente > 0 ? anoMaisRecente : ''
     },
-    livros: livros
+    livros: livros,
+    citacoes: citacoes
   };
 }
 
@@ -992,4 +1023,112 @@ function verificarMecLivros_(titulo, autor) {
 
   return { encontrado: false, verificado: verificado, url: urlBusca };
 }
+
+/* ================= BANCO & SCANNER DE CITAÇÕES ================= */
+
+function montarChaveLivro_(titulo, autor) {
+  return normalizarTexto_(titulo) + '|' + normalizarTexto_(autor);
+}
+
+function garantirAbaCitacoes_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName('Citacoes');
+  if (!sheet) {
+    sheet = ss.insertSheet('Citacoes');
+    sheet.getRange(1, 1, 1, 7).setValues([['ID', 'ChaveLivro', 'Titulo', 'Autor', 'Pagina', 'Citacao', 'Data']]);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function salvarCitacao_(dados) {
+  const titulo = String(dados.titulo || '').trim();
+  const autor = String(dados.autor || '').trim();
+  const pagina = String(dados.pagina || '').trim();
+  const citacao = String(dados.citacao || '').trim();
+
+  if (!titulo) throw new Error('Título do livro não informado.');
+  if (!citacao) throw new Error('Digite ou escaneie o texto da citação antes de salvar.');
+
+  const sheet = garantirAbaCitacoes_();
+  const id = 'cit_' + new Date().getTime() + '_' + Math.floor(Math.random() * 1000);
+  const chaveLivro = montarChaveLivro_(titulo, autor);
+  const dataHoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy');
+
+  const novaLinha = Math.max(sheet.getLastRow() + 1, 2);
+  sheet.getRange(novaLinha, 1, 1, 7).setNumberFormat('@').setValues([[
+    id,
+    chaveLivro,
+    titulo,
+    autor,
+    pagina,
+    citacao,
+    dataHoje
+  ]]);
+
+  return {
+    sucesso: true,
+    item: {
+      id: id,
+      chaveLivro: chaveLivro,
+      titulo: titulo,
+      autor: autor,
+      pagina: pagina,
+      citacao: citacao,
+      data: dataHoje
+    },
+    mensagem: 'Citação salva com sucesso!'
+  };
+}
+
+function excluirCitacao_(dados) {
+  const idAlvo = String(dados.id || '').trim();
+  if (!idAlvo) throw new Error('ID da citação não informado.');
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Citacoes');
+  if (!sheet || sheet.getLastRow() < 2) {
+    return { sucesso: true, id: idAlvo, mensagem: 'Citação removida.' };
+  }
+
+  const ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0] || '').trim() === idAlvo) {
+      sheet.deleteRow(i + 2);
+      return { sucesso: true, id: idAlvo, mensagem: 'Citação removida!' };
+    }
+  }
+
+  return { sucesso: true, id: idAlvo, mensagem: 'Citação já não estava na planilha.' };
+}
+
+function transcreverCitacao_(dados) {
+  const raw = String(dados.imagemBase64 || '').trim();
+  if (!raw) throw new Error('Nenhuma imagem recebida para transcrição.');
+
+  const mimeMatch = raw.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,/);
+  const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+  const b64 = raw.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+
+  const prompt =
+    'Você é um assistente de transcrição literária precisa. Analise esta foto de página de livro físico ou print de tela de e-book/Kindle.\n' +
+    'Regras:\n' +
+    '1. Se houver um trecho grifado, sublinhado, destacado ou selecionado, transcreva APENAS esse trecho destacado.\n' +
+    '2. Caso não haja destaque específico, transcreva o parágrafo ou passagem literária principal visível.\n' +
+    '3. Corrija quebras de linha artificiais no meio das frases e junte palavras hifenizadas na quebra de linha (ex.: "pa-\\nlavra" -> "palavra"), mantendo a pontuação e o idioma originais exatamente fiéis ao livro.\n' +
+    '4. Ignore cabeçalhos, rodapés, barra de status do celular, bateria, hora, menus de aplicativo e marcas d\'água.\n' +
+    '5. Se o número da página, posição (ex.: "pos. 1240") ou porcentagem do e-book estiver visível, preencha o campo "pagina" de forma curta (ex.: "142" ou "pos. 1240"); caso contrário, deixe "".\n' +
+    'Retorne APENAS um JSON válido neste formato exato: {"citacao":"texto limpo aqui","pagina":""}';
+
+  const parsed = chamarGemini35_([
+    { text: prompt },
+    { inlineData: { mimeType: mimeType, data: b64 } }
+  ], 0.15);
+
+  return {
+    citacao: String(parsed.citacao || '').trim(),
+    pagina: String(parsed.pagina || '').trim()
+  };
+}
+
 

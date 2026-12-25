@@ -1048,6 +1048,8 @@ function renderBadgesFicha(l) {
   if (l.status === 'pendente') badges.push('<span class="tag tag-pend">⏳ Pendente • ' + escapeHtml(l.prioridade || 'Média') + '</span>');
   if (l.formato) badges.push('<span class="tag">' + escapeHtml(l.formato) + '</span>');
   if (l.anoPublicacao) badges.push('<span class="tag">Ano ' + escapeHtml(l.anoPublicacao) + '</span>');
+  const qtdCits = getCitacoesDoLivro(l).length;
+  if (qtdCits > 0) badges.push('<span class="tag">💬 ' + qtdCits + (qtdCits === 1 ? ' citação' : ' citações') + '</span>');
   document.getElementById('mBadges').innerHTML = badges.join('');
 }
 
@@ -1186,7 +1188,219 @@ function abrirModalLivro(l) {
     tb.style.display = tt ? 'block' : 'none'; document.getElementById('mTema').textContent = tt;
     ab.style.display = 'block'; document.getElementById('mAmpliou').textContent = l.oQueAmpliou || 'Nenhuma reflexão registrada ainda.';
   }
+
+  toggleFormCitacao(false);
+  renderCitacoesModalLivro(l);
   abrirModal('bookModal');
+}
+
+/* ================= BANCO & SCANNER DE CITAÇÕES ================= */
+function chaveLivroLocal(titulo, autor) {
+  return normalizar(titulo) + '|' + normalizar(autor);
+}
+
+function getCitacoesDoLivro(livro) {
+  if (!livro || !dadosGlobais || !Array.isArray(dadosGlobais.citacoes)) return [];
+  const chaveAlvo = chaveLivroLocal(livro.titulo, livro.autor);
+  const titAlvo = normalizar(livro.titulo);
+  return dadosGlobais.citacoes.filter(c => {
+    if (!c || !c.citacao) return false;
+    if (c.chaveLivro && c.chaveLivro === chaveAlvo) return true;
+    const cTit = normalizar(c.titulo);
+    const cAut = normalizar(c.autor);
+    if (cTit && cTit === titAlvo && (!cAut || !normalizar(livro.autor) || cAut === normalizar(livro.autor))) return true;
+    return false;
+  });
+}
+
+function renderCitacoesModalLivro(l) {
+  const bloco = document.getElementById('mCitacoesBlock');
+  const titEl = document.getElementById('mCitacoesTitulo');
+  const listEl = document.getElementById('mCitacoesList');
+  if (!bloco || !listEl || !l) return;
+
+  const cits = getCitacoesDoLivro(l);
+  if (l.status === 'pendente' && !cits.length) {
+    bloco.style.display = 'none';
+    listEl.innerHTML = '';
+    return;
+  }
+
+  bloco.style.display = 'block';
+  if (titEl) titEl.textContent = '💬 Citações Favoritas' + (cits.length ? ' (' + cits.length + ')' : '');
+  listEl.innerHTML = '';
+
+  if (!cits.length) {
+    listEl.innerHTML = '<div class="cit-empty">Nenhuma citação salva ainda — escaneie uma página/print com IA ou digite sua passagem favorita.</div>';
+    return;
+  }
+
+  cits.slice().reverse().forEach(c => {
+    const card = document.createElement('div');
+    card.className = 'cit-card';
+
+    const p = document.createElement('p');
+    p.className = 'cit-quote-text';
+    p.textContent = '“' + c.citacao + '”';
+    card.appendChild(p);
+
+    const foot = document.createElement('div');
+    foot.className = 'cit-card-footer';
+
+    const meta = document.createElement('span');
+    meta.className = 'cit-meta';
+    const partes = [];
+    if (c.pagina) partes.push(/^\d+$/.test(c.pagina) ? ('pág. ' + c.pagina) : c.pagina);
+    if (c.data) partes.push(c.data);
+    meta.textContent = partes.join(' • ');
+    foot.appendChild(meta);
+
+    const acts = document.createElement('div');
+    acts.className = 'cit-actions';
+
+    const bCopy = document.createElement('button');
+    bCopy.type = 'button';
+    bCopy.className = 'cit-btn';
+    bCopy.textContent = '📋 Copiar';
+    bCopy.onclick = () => {
+      const ref = [l.titulo, l.autor ? '(' + l.autor + ')' : ''].filter(Boolean).join(' ');
+      const textoCopiado = '“' + c.citacao + '” — ' + ref + (c.pagina ? ', ' + (/^\d+$/.test(c.pagina) ? 'p. ' + c.pagina : c.pagina) : '');
+      copiarTextoSeguro(textoCopiado);
+      showToast('📋 Citação copiada!');
+    };
+    acts.appendChild(bCopy);
+
+    const bStory = document.createElement('button');
+    bStory.type = 'button';
+    bStory.className = 'cit-btn cit-btn-story';
+    bStory.textContent = '📸 Story';
+    bStory.onclick = () => abrirEstudioStory(l, c.citacao, c.pagina);
+    acts.appendChild(bStory);
+
+    const bDel = document.createElement('button');
+    bDel.type = 'button';
+    bDel.className = 'cit-btn';
+    bDel.title = 'Excluir citação';
+    bDel.textContent = '🗑️';
+    bDel.onclick = () => excluirCitacaoUI(c.id);
+    acts.appendChild(bDel);
+
+    foot.appendChild(acts);
+    card.appendChild(foot);
+    listEl.appendChild(card);
+  });
+}
+
+function toggleFormCitacao(forcarEstado) {
+  const box = document.getElementById('citFormBox');
+  const btn = document.getElementById('btnToggleCitForm');
+  if (!box) return;
+  const abrir = typeof forcarEstado === 'boolean' ? forcarEstado : !box.classList.contains('open');
+  box.classList.toggle('open', abrir);
+  if (btn) btn.textContent = abrir ? '✕ Fechar' : '➕ Nova citação';
+
+  const st = document.getElementById('citOcrStatus');
+  if (st) st.textContent = '';
+  if (!abrir) {
+    const tx = document.getElementById('citTexto');
+    const pg = document.getElementById('citPagina');
+    if (tx) tx.value = '';
+    if (pg) pg.value = '';
+  } else {
+    const tx = document.getElementById('citTexto');
+    if (tx) setTimeout(() => tx.focus(), 60);
+  }
+}
+
+async function aoEscolherImagemCitacao(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+
+  const st = document.getElementById('citOcrStatus');
+  const tx = document.getElementById('citTexto');
+  const pg = document.getElementById('citPagina');
+  if (st) st.textContent = '🤖 Transcrevendo passagem com IA...';
+  showToast('🤖 Lendo a página com Gemini...');
+
+  try {
+    const b64 = await comprimirImagemParaIA(file, 1600);
+    const res = await apiPost('transcrever_citacao', { imagemBase64: b64 });
+    if (!res || !res.citacao) {
+      if (st) st.textContent = '⚠️ Não consegui ler texto legível. Tente uma foto mais nítida.';
+      showToast('⚠️ Nenhuma passagem encontrada na imagem.');
+      return;
+    }
+    if (tx) tx.value = res.citacao;
+    if (pg && res.pagina) pg.value = res.pagina;
+    if (st) st.textContent = '✓ Transcrição pronta! Revise o texto e toque em Salvar.';
+    showToast('✨ Passagem transcrita!');
+  } catch (err) {
+    if (st) st.textContent = '❌ Erro na transcrição: ' + err.message;
+    showToast('❌ ' + err.message);
+  }
+}
+
+async function salvarCitacaoUI() {
+  if (!livroAberto) return;
+  const tx = document.getElementById('citTexto');
+  const pg = document.getElementById('citPagina');
+  const btn = document.getElementById('btnSalvarCitacao');
+  const citacao = tx ? tx.value.trim() : '';
+  const pagina = pg ? pg.value.trim() : '';
+
+  if (!citacao) {
+    showToast('Digite ou escaneie o texto da citação antes de salvar.');
+    if (tx) tx.focus();
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Salvando...';
+  try {
+    const res = await apiPost('salvar_citacao', {
+      titulo: livroAberto.titulo,
+      autor: livroAberto.autor || '',
+      pagina: pagina,
+      citacao: citacao
+    });
+    if (!dadosGlobais.citacoes) dadosGlobais.citacoes = [];
+    if (res && res.item) dadosGlobais.citacoes.push(res.item);
+    try { localStorage.setItem(STORAGE_CACHE, JSON.stringify(dadosGlobais)); } catch (e) {}
+
+    toggleFormCitacao(false);
+    renderCitacoesModalLivro(livroAberto);
+    renderBadgesFicha(livroAberto);
+    showToast('💬 ' + (res && res.mensagem ? res.mensagem : 'Citação salva!'));
+  } catch (err) {
+    showToast('❌ ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '💾 Salvar';
+  }
+}
+
+async function excluirCitacaoUI(id) {
+  if (!id || !livroAberto || !dadosGlobais || !Array.isArray(dadosGlobais.citacoes)) return;
+  if (!confirm('Excluir esta citação da planilha?')) return;
+
+  const backup = dadosGlobais.citacoes.slice();
+  dadosGlobais.citacoes = dadosGlobais.citacoes.filter(c => c.id !== id);
+  renderCitacoesModalLivro(livroAberto);
+  renderBadgesFicha(livroAberto);
+  try { localStorage.setItem(STORAGE_CACHE, JSON.stringify(dadosGlobais)); } catch (e) {}
+
+  try {
+    await apiPost('excluir_citacao', { id: id });
+    showToast('🗑️ Citação removida!');
+  } catch (err) {
+    dadosGlobais.citacoes = backup;
+    if (livroAberto) {
+      renderCitacoesModalLivro(livroAberto);
+      renderBadgesFicha(livroAberto);
+    }
+    showToast('❌ ' + err.message);
+  }
 }
 
 async function toggleTrocarCapa() {
@@ -2291,7 +2505,7 @@ function sugerirMetodoCafe(l) {
   if (l.dificuldade && l.dificuldade <= 4) return 'Pingado (Café com Leite)';
   return 'Coado (V60)';
 }
-async function abrirEstudioStory(livro) {
+async function abrirEstudioStory(livro, citacaoTexto, citacaoPagina) {
   if (!livro) return;
   storyLivroAtual = livro; storyCapaImg = null; fecharModal('bookModal');
   const selMet = document.getElementById('stMetodo');
@@ -2306,8 +2520,12 @@ async function abrirEstudioStory(livro) {
   setStoryVeredito(livro.recomenda === 'Não' ? 'reprovado' : 'aprovado', true);
   selMet.value = sugerirMetodoCafe(livro); aoTrocarMetodoStory(true);
   document.getElementById('stNotas').value = [livro.temaPrincipal, livro.keywords].filter(Boolean).join(' • ');
-  document.getElementById('stCitacao').value = livro.oQueAmpliou || '';
-  document.getElementById('stAssinatura').value = '— ' + livro.titulo;
+
+  const citsLivro = getCitacoesDoLivro(livro);
+  const textoStory = citacaoTexto ? String(citacaoTexto) : (livro.oQueAmpliou || (citsLivro.length ? citsLivro[citsLivro.length - 1].citacao : ''));
+  const pagStr = citacaoPagina ? (/^\d+$/.test(String(citacaoPagina).trim()) ? (' (p. ' + citacaoPagina + ')') : (' (' + citacaoPagina + ')')) : '';
+  document.getElementById('stCitacao').value = textoStory;
+  document.getElementById('stAssinatura').value = '— ' + livro.titulo + pagStr;
   document.getElementById('stCapaUrl').value = livro.capa || '';
   document.getElementById('stCapaStatus').textContent = '';
 
