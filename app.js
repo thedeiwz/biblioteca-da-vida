@@ -76,11 +76,13 @@ let dadosGlobais = null;
 let abasAnos = [];
 let mapaAutores = {};
 let modoAtual = 'ano', statusFiltro = 'todos', visualizacao = 'lombadas', subFiltro = '', termoBusca = '';
-let livroAberto = null, formatoNovo = 'Físico', notaConcAtual = '';
+let livroAberto = null, formatoNovo = 'Físico', destinoNovo = 'leitura', notaConcAtual = '';
+let anoMetaEditando = new Date().getFullYear();
 let avEstado = { recomenda:'', releria:'', intEmocional:'', intIntelectual:'', ritmo:'', dificuldade:'', aindaPenso:'', queroConversar:'' };
 let sorteadosSessao = [], livroSorteadoAtual = null, capaSorteadaAtual = '', livroIniciando = null, capaIniciando = '';
 let statsAberto = false;
 const graficosAtivos = {};
+function getAnoAtual() { return new Date().getFullYear(); }
 
 const PALETA_LOMBADAS = [
   { bg:'#7d3832', text:'#fdf6f0' }, { bg:'#2f4f4f', text:'#f4f7f5' }, { bg:'#3d5a45', text:'#f6f8f4' },
@@ -147,7 +149,7 @@ window.onload = function() {
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
-      ['modalEditar','modalProgresso','modalStory','modalIniciar','modalSorteador','modalAvaliacao','modalConcluir','modalNovo','bookModal'].forEach(fecharModal);
+      ['modalMeta','modalEditar','modalProgresso','modalStory','modalIniciar','modalSorteador','modalAvaliacao','modalConcluir','modalNovo','bookModal'].forEach(fecharModal);
     }
   });
 
@@ -195,6 +197,7 @@ function aplicarDadosNaTela(res) {
   dadosGlobais = res;
   prepararDadosLocais(res);
   renderStats(res.stats);
+  renderAnelMeta();
   renderLendoAgora();
   atualizarTela();
   if (statsAberto) renderNerdStats();
@@ -431,33 +434,47 @@ function prepararDadosLocais(res) {
   abasAnos = (res.abasLeitura || []).filter(a => /^\d{4}$/.test(a));
   mapaAutores = {};
 
+  const anoAtual = getAnoAtual();
+  const pillMetaAno = document.getElementById('pillMetaAno');
+  if (pillMetaAno) pillMetaAno.textContent = anoAtual;
+  const metaRingLbl = document.getElementById('metaRingLbl');
+  if (metaRingLbl) metaRingLbl.textContent = 'Meta ' + anoAtual;
+  const novoMetaAnoLbl = document.getElementById('novoMetaAnoLbl');
+  if (novoMetaAnoLbl) novoMetaAnoLbl.textContent = anoAtual;
+
   livros.forEach(l => {
     if (l.autor && l.nacionalidade && l.nacionalidade !== '?') {
       const ch = l.autor.toLowerCase();
       if (!mapaAutores[ch]) mapaAutores[ch] = l.nacionalidade;
     }
-    const extras = [];
-    if (l.status === 'lido') extras.push('lido concluido');
-    if (l.status === 'lendo') extras.push('lendo andamento');
-    if (l.status === 'pendente') extras.push('pendente fila ' + (l.prioridade || ''));
-    if (l.bibVida) extras.push('bib vida biblioteca da vida favorito');
-    if (l.nota >= 1 && l.nota <= 5) extras.push('nota_' + l.nota);
-    if (l.formato === 'E-book') extras.push('ebook digital');
-    if (l.formato === 'Audio') extras.push('audio audiobook audiolivro');
-    if (l.formato === 'Físico') extras.push('fisico papel');
-
-    const nAno = Number(l.anoPublicacao);
-    l._decada = (!nAno || nAno < 1000) ? 'Sem ano' : (nAno < 1960 ? 'Antes de 1960' : Math.floor(nAno/10)*10 + 's');
-    const c0 = normalizar(l.titulo).charAt(0).toUpperCase();
-    l._letra = (c0 >= 'A' && c0 <= 'Z') ? c0 : '#';
-    l._search = normalizar([l.titulo, l.autor, l.nacionalidade, l.aba, l.anoPublicacao, l._decada, l.formato, l.temaPrincipal, l.keywords, extras.join(' ')].join(' '));
+    atualizarSearchLivro(l);
   });
 
   ['novoAnoAba', 'iniAnoAba'].forEach(id => {
     const sel = document.getElementById(id);
     sel.innerHTML = '';
     abasAnos.forEach(aba => { const opt = document.createElement('option'); opt.value = aba; opt.textContent = aba; sel.appendChild(opt); });
+    if (abasAnos.includes(String(anoAtual))) sel.value = String(anoAtual);
   });
+}
+
+function atualizarSearchLivro(l) {
+  const extras = [];
+  if (l.status === 'lido') extras.push('lido concluido');
+  if (l.status === 'lendo') extras.push('lendo andamento');
+  if (l.status === 'pendente') extras.push('pendente fila ' + (l.prioridade || ''));
+  if (l.bibVida) extras.push('bib vida biblioteca da vida favorito');
+  if (l.metaAno) extras.push('meta meta_' + l.metaAno);
+  if (l.nota >= 1 && l.nota <= 5) extras.push('nota_' + l.nota);
+  if (l.formato === 'E-book') extras.push('ebook digital');
+  if (l.formato === 'Audio') extras.push('audio audiobook audiolivro');
+  if (l.formato === 'Físico') extras.push('fisico papel');
+
+  const nAno = Number(l.anoPublicacao);
+  l._decada = (!nAno || nAno < 1000) ? 'Sem ano' : (nAno < 1960 ? 'Antes de 1960' : Math.floor(nAno/10)*10 + 's');
+  const c0 = normalizar(l.titulo).charAt(0).toUpperCase();
+  l._letra = (c0 >= 'A' && c0 <= 'Z') ? c0 : '#';
+  l._search = normalizar([l.titulo, l.autor, l.nacionalidade, l.aba, l.anoPublicacao, l._decada, l.formato, l.temaPrincipal, l.keywords, extras.join(' ')].join(' '));
 }
 
 function renderStats(s) {
@@ -481,6 +498,146 @@ function renderStats(s) {
     div.innerHTML = '<div class="stat-num">' + c.num + '</div><div class="stat-label">' + c.label + '</div><div class="stat-detail">' + c.detail + '</div>';
     grid.appendChild(div);
   });
+}
+
+/* ================= META DO ANO (ANEL CIRCULAR & MODAL) ================= */
+function getLivrosMetaDoAno(ano) {
+  const alvo = Number(ano || getAnoAtual());
+  const todos = (dadosGlobais && dadosGlobais.livros) ? dadosGlobais.livros : [];
+  const daMeta = todos.filter(l => Number(l.metaAno) === alvo);
+  const concluidos = daMeta.filter(l => l.status === 'lido');
+  const lendo = daMeta.filter(l => l.status === 'lendo');
+  const pendentes = daMeta.filter(l => l.status === 'pendente');
+  const total = daMeta.length;
+  const pct = total > 0 ? Math.round((concluidos.length / total) * 100) : 0;
+  return { ano: alvo, total, concluidos, lendo, pendentes, pct };
+}
+
+function renderAnelMeta() {
+  const info = getLivrosMetaDoAno(getAnoAtual());
+  const circ = 2 * Math.PI * 18;
+  const offset = info.total > 0 ? circ * (1 - (info.concluidos.length / info.total)) : circ;
+
+  const btn = document.getElementById('metaRingBtn');
+  const fill = document.getElementById('metaRingFill');
+  const val = document.getElementById('metaRingVal');
+  const lbl = document.getElementById('metaRingLbl');
+  const pct = document.getElementById('metaRingPct');
+
+  if (fill) {
+    fill.style.strokeDasharray = circ.toFixed(2);
+    fill.style.strokeDashoffset = Math.max(0, offset).toFixed(2);
+  }
+  if (val) val.textContent = info.concluidos.length + '/' + info.total;
+  if (lbl) lbl.textContent = 'Meta ' + info.ano;
+  if (pct) pct.textContent = info.total > 0 ? (info.pct + '%') : 'Definir';
+  if (btn) {
+    btn.classList.toggle('is-complete', info.total > 0 && info.concluidos.length >= info.total);
+    btn.title = 'Meta de ' + info.ano + ': ' + info.concluidos.length + ' de ' + info.total + ' concluídos (' + info.pct + '%)';
+  }
+}
+
+function abrirModalMeta() {
+  if (!dadosGlobais) return;
+  const info = getLivrosMetaDoAno(getAnoAtual());
+  document.getElementById('metaModalTitle').textContent = '🎯 Meta de Leitura ' + info.ano;
+  document.getElementById('metaModalSub').textContent = 'Livros marcados para a sua meta de ' + info.ano + ' (toque em qualquer livro para abrir a ficha).';
+  document.getElementById('metaModalBig').textContent = info.concluidos.length + ' / ' + info.total;
+  document.getElementById('metaModalPct').textContent = info.pct + '%';
+  document.getElementById('metaModalBar').style.width = info.pct + '%';
+  document.getElementById('metaModalDesc').textContent = info.total > 0
+    ? ('✅ ' + info.concluidos.length + ' concluído(s) • 📖 ' + info.lendo.length + ' lendo • ⏳ ' + info.pendentes.length + ' pendente(s)')
+    : 'Nenhum livro marcado na meta de ' + info.ano + ' ainda.';
+  document.getElementById('btnMetaFiltrar').style.display = info.total > 0 ? 'inline-flex' : 'none';
+
+  const body = document.getElementById('metaModalBody');
+  body.innerHTML = '';
+
+  if (!info.total) {
+    body.innerHTML = '<div class="meta-empty">Você ainda não adicionou livros à Meta de ' + info.ano + '.<br>Cadastre um livro novo ou toque em <strong>🎯 + Meta ' + info.ano + '</strong> na ficha de qualquer livro da sua estante!</div>';
+    abrirModal('modalMeta');
+    return;
+  }
+
+  const pesoPrio = p => { const s = normalizarPrioridade(p); return s === 'alta' ? 0 : (s === 'media' ? 1 : 2); };
+  const grupos = [
+    { titulo: '📖 Lendo agora (' + info.lendo.length + ')', lista: info.lendo, tipo: 'lendo' },
+    { titulo: '⏳ Pendentes da meta (' + info.pendentes.length + ')', lista: info.pendentes.slice().sort((a, b) => pesoPrio(a.prioridade) - pesoPrio(b.prioridade)), tipo: 'pendente' },
+    { titulo: '✅ Concluídos (' + info.concluidos.length + ')', lista: info.concluidos.slice().sort((a, b) => (brParaIso(b.termino) || '').localeCompare(brParaIso(a.termino) || '')), tipo: 'lido' }
+  ];
+
+  grupos.forEach(g => {
+    if (!g.lista.length) return;
+    const sec = document.createElement('div');
+    sec.className = 'meta-group';
+    const h = document.createElement('div');
+    h.className = 'meta-group-title';
+    h.textContent = g.titulo;
+    sec.appendChild(h);
+
+    const listEl = document.createElement('div');
+    listEl.className = 'meta-book-list';
+    g.lista.forEach(l => {
+      const row = document.createElement('div');
+      row.className = 'meta-book-item';
+      row.onclick = () => { fecharModal('modalMeta'); abrirModalLivro(l); };
+
+      const left = document.createElement('div');
+      left.style.minWidth = '0';
+      const tit = document.createElement('div');
+      tit.className = 'meta-book-title';
+      tit.textContent = (l.bibVida ? '🏆 ' : '') + l.titulo;
+      const sub = document.createElement('div');
+      sub.className = 'meta-book-meta';
+      const partes = [l.autor];
+      if (g.tipo === 'lido' && l.termino) partes.push('Concluído em ' + l.termino);
+      if (g.tipo === 'pendente') partes.push('Prioridade ' + (l.prioridade || 'Média'));
+      if (l.formato) partes.push(l.formato);
+      sub.textContent = partes.filter(Boolean).join(' • ');
+      left.appendChild(tit);
+      left.appendChild(sub);
+      row.appendChild(left);
+
+      const right = document.createElement('span');
+      if (g.tipo === 'lido' && l.nota >= 1 && l.nota <= 5) {
+        right.className = 'cat-stars';
+        right.textContent = '★'.repeat(l.nota);
+      } else if (g.tipo === 'lendo') {
+        const pInfo = calcularProgressoLivro(l);
+        right.className = 'tag tag-lendo';
+        right.textContent = pInfo.pct + '%';
+      } else if (g.tipo === 'pendente') {
+        right.className = 'tag tag-pend';
+        right.textContent = l.prioridade || 'Média';
+      } else {
+        right.className = 'tag';
+        right.textContent = '✓';
+      }
+      row.appendChild(right);
+      listEl.appendChild(row);
+    });
+    sec.appendChild(listEl);
+    body.appendChild(sec);
+  });
+
+  abrirModal('modalMeta');
+}
+
+function filtrarEstantePelaMeta() {
+  fecharModal('modalMeta');
+  toggleNerdStats(false);
+  setStatusFiltro('meta');
+}
+
+function adicionarNovoDaMeta() {
+  fecharModal('modalMeta');
+  abrirModalNovo('pendente');
+}
+
+function atualizarMetaBoxVisual(prefixo) {
+  const chk = document.getElementById(prefixo + 'MetaCheck');
+  const box = document.getElementById(prefixo + 'MetaBox');
+  if (chk && box) box.classList.toggle('checked', chk.checked);
 }
 
 /* ================= NAVEGAÇÃO & BUSCA ================= */
@@ -518,6 +675,7 @@ function setSubFiltro(v) { subFiltro = (subFiltro === v) ? '' : v; atualizarTela
 
 function getLivrosBaseFiltrados() {
   if (!dadosGlobais) return [];
+  const anoAtual = getAnoAtual();
   const queryPrep = normalizar(termoBusca).replace(/\b([1-5])\s*(estrelas?|★|\*)\b/g, 'nota_$1');
   const tokens = queryPrep ? queryPrep.split(/\s+/).filter(Boolean) : [];
   return (dadosGlobais.livros || []).filter(l => {
@@ -525,6 +683,7 @@ function getLivrosBaseFiltrados() {
     if (statusFiltro === 'lendo' && l.status !== 'lendo') return false;
     if (statusFiltro === 'pendente' && l.status !== 'pendente') return false;
     if (statusFiltro === 'bibvida' && !l.bibVida) return false;
+    if (statusFiltro === 'meta' && Number(l.metaAno) !== anoAtual) return false;
     for (let i = 0; i < tokens.length; i++) if (!l._search.includes(tokens[i])) return false;
     return true;
   });
@@ -636,6 +795,7 @@ function calcularEstiloLombada(l) {
 
 function renderSecoes(secoes) {
   const wrap = document.getElementById('shelvesWrap');
+  const anoAtual = getAnoAtual();
   wrap.innerHTML = '';
   if (!secoes.length || secoes.every(s => !s.livros.length)) {
     wrap.innerHTML = '<div class="loading-screen"><div class="loading-title">Nenhum livro encontrado</div><div>Tente limpar a busca ou trocar o filtro acima.</div></div>';
@@ -666,13 +826,14 @@ function renderSecoes(secoes) {
 
       sec.livros.forEach(l => {
         const st = calcularEstiloLombada(l);
+        const naMeta = Number(l.metaAno) === anoAtual;
         const spine = document.createElement('div');
         spine.className = 'spine' + (l.status === 'pendente' ? ' is-pending' : '');
         spine.style.cssText = 'width:' + st.largura + 'px;height:' + st.altura + 'px;background-color:' + st.cor.bg + ';color:' + st.cor.text;
-        spine.title = l.titulo + (l.autor ? ' — ' + l.autor : '');
+        spine.title = l.titulo + (l.autor ? ' — ' + l.autor : '') + (naMeta ? ' • Meta ' + anoAtual : '');
         spine.onclick = () => abrirModalLivro(l);
 
-        const topMark = l.bibVida ? '<span style="color:#facc15;">★</span>' : (l.formato === 'Audio' ? '🎧' : '');
+        const topMark = l.bibVida ? '<span style="color:#facc15;">★</span>' : (naMeta ? '🎯' : (l.formato === 'Audio' ? '🎧' : ''));
         const dotClass = l.status === 'lendo' ? 'dot-lendo' : (l.status === 'pendente' ? 'dot-pendente' : 'dot-lido');
         spine.innerHTML = '<div class="spine-top-mark">' + topMark + '</div><div class="spine-text"></div><div class="spine-bottom-mark ' + dotClass + '"></div>';
         spine.querySelector('.spine-text').textContent = l.titulo;
@@ -686,6 +847,7 @@ function renderSecoes(secoes) {
       const grid = document.createElement('div'); grid.className = 'catalog-grid';
       sec.livros.forEach(l => {
         const st = calcularEstiloLombada(l);
+        const naMeta = Number(l.metaAno) === anoAtual;
         const card = document.createElement('div');
         card.className = 'cat-card'; card.style.borderLeftColor = st.cor.bg;
         card.onclick = () => abrirModalLivro(l);
@@ -697,7 +859,7 @@ function renderSecoes(secoes) {
         else if (l.nota >= 1 && l.nota <= 5) stHtml = '<span class="cat-stars">' + '★'.repeat(l.nota) + '</span>';
 
         card.innerHTML = '<div><div class="cat-title"></div><div class="cat-author"></div></div><div class="cat-footer"><span></span>' + stHtml + '</div>';
-        card.querySelector('.cat-title').textContent = (l.bibVida ? '🏆 ' : '') + l.titulo;
+        card.querySelector('.cat-title').textContent = (l.bibVida ? '🏆 ' : '') + (naMeta ? '🎯 ' : '') + l.titulo;
         card.querySelector('.cat-author').textContent = [l.autor, l.nacionalidade].filter(Boolean).join(' • ') || 'Sem autor';
         card.querySelector('.cat-footer span').textContent = [l.aba, ext, l.anoPublicacao].filter(Boolean).join(' • ');
         grid.appendChild(card);
@@ -710,8 +872,66 @@ function renderSecoes(secoes) {
 function rolarPrateleira(id, d) { const el = document.getElementById(id); if (el) el.scrollBy({ left: d, behavior: 'smooth' }); }
 
 /* ================= FICHA DO LIVRO ================= */
+function renderBadgesFicha(l) {
+  const badges = [];
+  if (l.bibVida) badges.push('<span class="tag tag-bib">🏆 Biblioteca da Vida</span>');
+  if (l.metaAno) badges.push('<span class="tag tag-meta">🎯 Meta ' + escapeHtml(l.metaAno) + '</span>');
+  if (l.status === 'lendo') badges.push('<span class="tag tag-lendo">📖 Lendo agora</span>');
+  if (l.status === 'pendente') badges.push('<span class="tag tag-pend">⏳ Pendente • ' + escapeHtml(l.prioridade || 'Média') + '</span>');
+  if (l.formato) badges.push('<span class="tag">' + escapeHtml(l.formato) + '</span>');
+  if (l.anoPublicacao) badges.push('<span class="tag">Ano ' + escapeHtml(l.anoPublicacao) + '</span>');
+  document.getElementById('mBadges').innerHTML = badges.join('');
+}
+
+function atualizarBotaoMetaFicha(l) {
+  const btn = document.getElementById('btnToggleMeta');
+  if (!btn || !l) return;
+  const anoAtual = getAnoAtual();
+  const naMeta = Number(l.metaAno) === anoAtual;
+  btn.classList.toggle('active', naMeta);
+  btn.textContent = naMeta ? ('🎯 Na Meta ' + anoAtual) : ('🎯 + Meta ' + anoAtual);
+}
+
+async function toggleMetaLivro() {
+  if (!livroAberto) return;
+  const l = livroAberto;
+  const anoAtual = getAnoAtual();
+  const anterior = l.metaAno || '';
+  const novoVal = Number(anterior) === anoAtual ? '' : anoAtual;
+
+  l.metaAno = novoVal;
+  atualizarSearchLivro(l);
+  renderBadgesFicha(l);
+  atualizarBotaoMetaFicha(l);
+  renderAnelMeta();
+  atualizarTela();
+  try { localStorage.setItem(STORAGE_CACHE, JSON.stringify(dadosGlobais)); } catch (e) {}
+
+  try {
+    const res = await apiPost('toggle_meta', {
+      aba: l.aba,
+      linha: l.linha,
+      titulo: l.titulo,
+      metaAno: novoVal
+    });
+    showToast(novoVal ? ('🎯 ' + res.mensagem) : ('✓ ' + res.mensagem));
+  } catch (err) {
+    l.metaAno = anterior;
+    atualizarSearchLivro(l);
+    if (livroAberto && livroAberto.id === l.id) {
+      renderBadgesFicha(l);
+      atualizarBotaoMetaFicha(l);
+    }
+    renderAnelMeta();
+    atualizarTela();
+    showToast('❌ ' + err.message);
+  }
+}
+
 function abrirModalLivro(l) {
   livroAberto = l;
+  const anoAtual = getAnoAtual();
+  const naMeta = Number(l.metaAno) === anoAtual;
   document.getElementById('mCoverPicker').classList.remove('open');
   document.getElementById('mTitulo').textContent = l.titulo;
   document.getElementById('mAutor').textContent = [l.autor, l.nacionalidade].filter(Boolean).join(' • ') || 'Autor não informado';
@@ -719,18 +939,16 @@ function abrirModalLivro(l) {
   const est = document.getElementById('mEstrelas');
   est.textContent = l.status === 'pendente' ? '' : (l.nota >= 1 && l.nota <= 5 ? '★'.repeat(l.nota) + '☆'.repeat(5-l.nota) + '  (' + l.nota + '/5)' : 'Sem nota ainda');
 
-  const badges = [];
-  if (l.bibVida) badges.push('<span class="tag tag-bib">🏆 Biblioteca da Vida</span>');
-  if (l.status === 'lendo') badges.push('<span class="tag tag-lendo">📖 Lendo agora</span>');
-  if (l.status === 'pendente') badges.push('<span class="tag tag-pend">⏳ Pendente • ' + escapeHtml(l.prioridade || 'Média') + '</span>');
-  if (l.formato) badges.push('<span class="tag">' + escapeHtml(l.formato) + '</span>');
-  if (l.anoPublicacao) badges.push('<span class="tag">Ano ' + escapeHtml(l.anoPublicacao) + '</span>');
-  document.getElementById('mBadges').innerHTML = badges.join('');
+  renderBadgesFicha(l);
+
+  const btnMetaHtml = '<button type="button" class="btn-pill btn-pill-meta' + (naMeta ? ' active' : '') + '" id="btnToggleMeta" onclick="toggleMetaLivro()">' +
+    (naMeta ? ('🎯 Na Meta ' + anoAtual) : ('🎯 + Meta ' + anoAtual)) + '</button>';
 
   const bar = document.getElementById('mActionBar');
   if (l.status === 'pendente') {
     bar.innerHTML =
       '<button type="button" class="btn-pill btn-pill-green" onclick="iniciarDaFicha()">📖 Começar a ler agora</button>' +
+      btnMetaHtml +
       '<button type="button" class="btn-pill" onclick="abrirModalEditar()">✏️ Editar</button>';
   } else {
     const btns = [];
@@ -739,6 +957,7 @@ function abrirModalLivro(l) {
     }
     if (l.aba !== '2019 e anteriores') {
       btns.push('<button type="button" class="btn-pill ' + (l.status === 'lendo' ? '' : 'btn-pill-primary') + '" onclick="abrirModalConcluir()">' + (l.status === 'lendo' ? '✅ Concluir' : '⭐ Editar Nota') + '</button>');
+      btns.push(btnMetaHtml);
     }
     btns.push('<button type="button" class="btn-pill" onclick="abrirModalEditar()">✏️ Editar</button>');
     btns.push('<button type="button" class="btn-pill" onclick="abrirModalAvaliacao()">📝 Avaliar</button>');
@@ -841,16 +1060,40 @@ let cameraIdxAtual = 0;
 let zoomAtivo = false;
 let luzAtiva = false;
 
-function abrirModalNovo() {
+function abrirModalNovo(destinoInicial) {
   pararScannerIsbn();
+  const anoAtual = getAnoAtual();
   document.getElementById('formNovo').reset();
   document.getElementById('novoInicio').value = hojeIso();
   document.getElementById('novoBuscaCampo').value = '';
   document.getElementById('novoBuscaStatus').textContent = '';
   document.getElementById('novoNacStatus').textContent = '';
   document.getElementById('novoResultados').style.display = 'none';
+  const selAno = document.getElementById('novoAnoAba');
+  if (selAno && abasAnos.includes(String(anoAtual))) selAno.value = String(anoAtual);
+  document.getElementById('novoMetaAnoLbl').textContent = anoAtual;
+  document.getElementById('novoMetaCheck').checked = true;
+  atualizarMetaBoxVisual('novo');
   setFormatoNovo('Físico');
+  setDestinoNovo(destinoInicial === 'pendente' ? 'pendente' : 'leitura');
   abrirModal('modalNovo');
+}
+
+function setDestinoNovo(dest) {
+  destinoNovo = dest === 'pendente' ? 'pendente' : 'leitura';
+  const isPend = destinoNovo === 'pendente';
+  document.querySelectorAll('.seg-btn[data-ndest]').forEach(b => b.classList.toggle('active', b.getAttribute('data-ndest') === destinoNovo));
+  document.getElementById('grpNovoAnoAba').style.display = isPend ? 'none' : 'block';
+  document.getElementById('novoAnoAba').required = !isPend;
+  document.getElementById('grpNovoInicio').style.display = isPend ? 'none' : 'block';
+  document.getElementById('grpNovoPrio').style.display = isPend ? 'block' : 'none';
+  document.getElementById('grpNovoNac').style.display = isPend ? 'none' : 'block';
+  document.getElementById('grpNovoCapa').style.display = isPend ? 'none' : 'block';
+  document.getElementById('novoSub').textContent = isPend
+    ? 'O livro entrará direto na sua fila de Pendentes.'
+    : 'Se o livro estiver em Pendentes, ele sai de lá automaticamente.';
+  document.getElementById('btnNovoSalvar').textContent = isPend ? 'Salvar em Pendentes' : 'Salvar Livro';
+  setFormatoNovo(formatoNovo);
 }
 
 function getTrackVideoScanner() {
@@ -1109,7 +1352,7 @@ function setFormatoNovo(fmt) {
   formatoNovo = fmt;
   document.querySelectorAll('.seg-btn[data-nfmt]').forEach(b => b.classList.toggle('active', b.getAttribute('data-nfmt') === fmt));
   document.getElementById('grpNovoPags').style.display = fmt === 'Audio' ? 'none' : 'block';
-  document.getElementById('grpNovoHoras').style.display = fmt === 'Audio' ? 'block' : 'none';
+  document.getElementById('grpNovoHoras').style.display = (fmt === 'Audio' && destinoNovo !== 'pendente') ? 'block' : 'none';
 }
 async function buscarLivroNovoWeb() {
   const bruto = document.getElementById('novoBuscaCampo').value.trim();
@@ -1226,6 +1469,7 @@ async function buscarLivroNovoWeb() {
   });
 }
 async function autoNacNovo(forcar) {
+  if (destinoNovo === 'pendente') return;
   const autor = document.getElementById('novoAutor').value.trim(), campo = document.getElementById('novoNac'), st = document.getElementById('novoNacStatus');
   if (!autor || (!forcar && campo.value.trim())) return;
   st.textContent = 'buscando...';
@@ -1235,23 +1479,32 @@ async function autoNacNovo(forcar) {
 async function salvarNovoV3(e) {
   e.preventDefault();
   const btn = document.getElementById('btnNovoSalvar');
+  const isPend = destinoNovo === 'pendente';
+  const metaAno = document.getElementById('novoMetaCheck').checked ? getAnoAtual() : '';
   btn.disabled = true; btn.textContent = 'Salvando...';
   try {
-    const res = await apiPost('novo_livro', {
-      anoAba: document.getElementById('novoAnoAba').value,
+    const payload = {
+      destino: destinoNovo,
+      anoAba: isPend ? 'Pendentes' : document.getElementById('novoAnoAba').value,
       titulo: document.getElementById('novoTitulo').value,
       autor: document.getElementById('novoAutor').value,
-      nacionalidade: document.getElementById('novoNac').value,
-      inicio: document.getElementById('novoInicio').value,
       anoPublicacao: document.getElementById('novoAnoPub').value,
       formato: formatoNovo,
       paginas: document.getElementById('novoPags').value,
-      horas: document.getElementById('novoHoras').value,
-      capa: document.getElementById('novoCapa').value
-    });
+      metaAno: metaAno
+    };
+    if (isPend) {
+      payload.prioridade = document.getElementById('novoPrio').value;
+    } else {
+      payload.nacionalidade = document.getElementById('novoNac').value;
+      payload.inicio = document.getElementById('novoInicio').value;
+      payload.horas = document.getElementById('novoHoras').value;
+      payload.capa = document.getElementById('novoCapa').value;
+    }
+    const res = await apiPost('novo_livro', payload);
     fecharModal('modalNovo'); showToast('✅ ' + res.mensagem); carregarBiblioteca(true);
   } catch (err) { showToast('❌ ' + err.message); }
-  finally { btn.disabled = false; btn.textContent = 'Salvar Livro'; }
+  finally { btn.disabled = false; btn.textContent = isPend ? 'Salvar em Pendentes' : 'Salvar Livro'; }
 }
 
 /* ================= EDITAR DADOS DO LIVRO ================= */
@@ -1266,6 +1519,8 @@ function abrirModalEditar() {
 
   const isPend = l.status === 'pendente' || l.aba === 'Pendentes';
   const isAntigo = l.aba === '2019 e anteriores';
+  const anoAtual = getAnoAtual();
+  anoMetaEditando = (l.metaAno && Number(l.metaAno) !== anoAtual) ? Number(l.metaAno) : anoAtual;
 
   document.getElementById('editSub').textContent = (isPend ? 'Fila de Pendentes' : 'Aba ' + l.aba) + ' • Linha ' + l.linha;
   document.getElementById('editTitulo').value = l.titulo || '';
@@ -1286,6 +1541,11 @@ function abrirModalEditar() {
   document.getElementById('grpEditTermino').style.display = (!isPend && !isAntigo) ? 'block' : 'none';
   document.getElementById('grpEditInicioTexto').style.display = isAntigo ? 'block' : 'none';
   document.getElementById('grpEditCapa').style.display = isPend ? 'none' : 'block';
+  document.getElementById('grpEditMeta').style.display = isAntigo ? 'none' : 'block';
+
+  document.getElementById('editMetaAnoLbl').textContent = anoMetaEditando;
+  document.getElementById('editMetaCheck').checked = Boolean(l.metaAno && Number(l.metaAno) === anoMetaEditando);
+  atualizarMetaBoxVisual('edit');
 
   document.getElementById('editInicio').value = (!isPend && !isAntigo) ? brParaIso(l.inicio) : '';
   document.getElementById('editTermino').value = (!isPend && !isAntigo) ? brParaIso(l.termino) : '';
@@ -1331,6 +1591,9 @@ async function salvarEdicaoV3(e) {
       formato: formatoEdit,
       paginas: document.getElementById('editPags').value
     };
+    if (!isAntigo) {
+      payload.metaAno = document.getElementById('editMetaCheck').checked ? anoMetaEditando : '';
+    }
     if (isPend) {
       payload.prioridade = document.getElementById('editPrio').value;
     } else {
@@ -1523,7 +1786,8 @@ async function confirmarIniciarPendenteV3() {
       linhaPendente: livroIniciando.linha, anoAba: document.getElementById('iniAnoAba').value,
       titulo: livroIniciando.titulo, autor: livroIniciando.autor, nacionalidade: document.getElementById('iniNac').value,
       inicio: document.getElementById('iniData').value, anoPublicacao: livroIniciando.anoPublicacao,
-      formato: livroIniciando.formato, paginas: livroIniciando.paginas, horas: document.getElementById('iniHoras').value, capa: capaIniciando
+      formato: livroIniciando.formato, paginas: livroIniciando.paginas, horas: document.getElementById('iniHoras').value,
+      capa: capaIniciando, metaAno: livroIniciando.metaAno || ''
     });
     fecharModal('modalIniciar'); showToast('✅ ' + res.mensagem); carregarBiblioteca(true);
   } catch (err) { showToast('❌ ' + err.message); }

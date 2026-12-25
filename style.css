@@ -854,10 +854,235 @@ html, body {
   color: #f0b3a2;
 }
 
+/* ================= META DO ANO (ANEL CIRCULAR & MODAL) ================= */
+.meta-ring-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 5px;
+  border-radius: 99px;
+  border: 1px solid #d4c8ba;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.meta-ring-btn:hover {
+  border-color: var(--accent);
+  box-shadow: 0 4px 12px rgba(36, 31, 27, 0.08);
+}
+.meta-ring-btn:active {
+  transform: scale(0.97);
+}
+.meta-ring-svg-wrap {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.meta-ring-svg-wrap svg {
+  transform: rotate(-90deg);
+  display: block;
+}
+.meta-ring-track {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 3.8;
+}
+.meta-ring-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3.8;
+  stroke-linecap: round;
+  stroke-dasharray: 113.1;
+  stroke-dashoffset: 113.1;
+  transition: stroke-dashoffset 0.5s ease, stroke 0.25s ease;
+}
+.meta-ring-btn.is-complete .meta-ring-fill {
+  stroke: var(--green);
+}
+.meta-ring-val {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  color: var(--ink);
+}
+.meta-ring-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+.meta-ring-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--muted);
+}
+.meta-ring-pct {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.meta-ring-btn.is-complete .meta-ring-pct {
+  color: var(--green);
+}
+
+.tag-meta {
+  background: #f5ebe8;
+  color: var(--accent-dark);
+  border-color: #e4c3ba;
+  font-weight: 600;
+}
+.btn-pill-meta.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-dark);
+}
+.meta-toggle.checked {
+  background: #f5ebe8;
+  border-color: var(--accent);
+  color: var(--accent-dark);
+}
+
+.meta-summary-card {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+.meta-summary-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}
+.meta-summary-big {
+  font-family: 'Playfair Display', serif;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.meta-summary-desc {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.meta-summary-pct {
+  font-family: 'Playfair Display', serif;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.meta-bar-fill {
+  background: linear-gradient(90deg, var(--accent), var(--green));
+}
+
+.meta-group {
+  margin-bottom: 14px;
+}
+.meta-group-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.meta-book-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.meta-book-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.12s ease;
+}
+.meta-book-item:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.meta-book-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.meta-book-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.meta-empty {
+  text-align: center;
+  padding: 22px 14px;
+  color: var(--muted);
+  font-size: 13.5px;
+  background: var(--bg);
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+
+:root[data-theme="dark"] .meta-ring-btn {
+  background: #241f1c;
+  border-color: var(--line);
+  color: var(--ink);
+}
+:root[data-theme="dark"] .meta-ring-track {
+  stroke: #362e29;
+}
+:root[data-theme="dark"] .meta-ring-pct,
+:root[data-theme="dark"] .meta-summary-pct {
+  color: #e29580;
+}
+:root[data-theme="dark"] .meta-ring-btn.is-complete .meta-ring-fill {
+  stroke: #56b681;
+}
+:root[data-theme="dark"] .meta-ring-btn.is-complete .meta-ring-pct {
+  color: #8ee0b4;
+}
+:root[data-theme="dark"] .tag-meta {
+  background: rgba(212, 130, 108, 0.2);
+  color: #f4beb0;
+  border-color: rgba(212, 130, 108, 0.4);
+}
+:root[data-theme="dark"] .btn-pill-meta.active,
+:root[data-theme="dark"] .meta-toggle.checked {
+  background: rgba(212, 130, 108, 0.22);
+  border-color: var(--accent);
+  color: #f4beb0;
+}
+:root[data-theme="dark"] .meta-summary-card,
+:root[data-theme="dark"] .meta-book-item,
+:root[data-theme="dark"] .meta-empty {
+  background: #1b1714;
+  border-color: var(--line);
+}
+
 /* ================= RESPONSIVO CELULAR ================= */
 @media (max-width: 820px) {
   .masthead { padding: 18px 16px 14px 16px; }
   .top-actions .desktop-only { display: none; }
+  .meta-ring-btn { padding: 3px; }
+  .meta-ring-info { display: none; }
   .mobile-nav { display: grid; }
   .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
   .stat-item { border-right: none; border-bottom: 1px solid var(--line); padding-bottom: 10px; }

@@ -52,6 +52,19 @@
         <div class="brand-sub" id="brandSub">Preparando suas prateleiras...</div>
       </div>
       <div class="top-actions">
+        <button type="button" class="meta-ring-btn" id="metaRingBtn" onclick="abrirModalMeta()" title="Ver Meta de Leitura do Ano" aria-label="Meta de Leitura do Ano">
+          <span class="meta-ring-svg-wrap">
+            <svg viewBox="0 0 44 44" width="42" height="42" aria-hidden="true">
+              <circle class="meta-ring-track" cx="22" cy="22" r="18"></circle>
+              <circle class="meta-ring-fill" id="metaRingFill" cx="22" cy="22" r="18"></circle>
+            </svg>
+            <span class="meta-ring-val" id="metaRingVal">0/0</span>
+          </span>
+          <span class="meta-ring-info">
+            <span class="meta-ring-lbl" id="metaRingLbl">Meta 2026</span>
+            <span class="meta-ring-pct" id="metaRingPct">0%</span>
+          </span>
+        </button>
         <button type="button" class="btn-pill btn-pill-primary desktop-only" onclick="abrirModalNovo()">➕ Novo Livro</button>
         <button type="button" class="btn-pill desktop-only" onclick="abrirModalSorteador()">🎲 Sortear</button>
         <button type="button" class="btn-pill desktop-only" id="btnToggleStats" onclick="toggleNerdStats()">📊 Nerd Stats</button>
@@ -111,6 +124,7 @@
         <button type="button" class="pill" data-status="lendo" onclick="setStatusFiltro('lendo')">📖 Lendo</button>
         <button type="button" class="pill" data-status="bibvida" onclick="setStatusFiltro('bibvida')">🏆 Bib. Vida</button>
         <button type="button" class="pill" data-status="pendente" onclick="setStatusFiltro('pendente')">⏳ Pendentes</button>
+        <button type="button" class="pill" data-status="meta" onclick="setStatusFiltro('meta')">🎯 Meta <span id="pillMetaAno">2026</span></button>
       </div>
       <div class="results-meta" id="resultsMeta">Carregando...</div>
     </div>
@@ -239,7 +253,7 @@
     <div class="modal-card">
       <button type="button" class="modal-close" onclick="fecharModal('modalNovo')">✕</button>
       <h2 class="modal-heading">Adicionar Novo Livro</h2>
-      <div class="modal-sub">Se o livro estiver em Pendentes, ele sai de lá automaticamente.</div>
+      <div class="modal-sub" id="novoSub">Se o livro estiver em Pendentes, ele sai de lá automaticamente.</div>
 
       <div class="api-search-box">
         <div class="f-label"><span style="color:#7a3e33;">🔎 Busca rápida (ISBN, Título ou Câmera)</span><span id="novoBuscaStatus" class="f-hint"></span></div>
@@ -272,11 +286,26 @@
 
       <form id="formNovo" onsubmit="salvarNovoV3(event)">
         <div class="form-grid">
-          <div><label class="f-label" for="novoAnoAba">Ano (Aba) *</label><select id="novoAnoAba" class="f-select" required></select></div>
-          <div><label class="f-label" for="novoInicio">Data de início</label><input type="date" id="novoInicio" class="f-input"></div>
+          <div class="full">
+            <label class="f-label">Onde cadastrar *</label>
+            <div class="seg-group">
+              <button type="button" class="seg-btn active" data-ndest="leitura" onclick="setDestinoNovo('leitura')">📖 Lendo / Lido</button>
+              <button type="button" class="seg-btn" data-ndest="pendente" onclick="setDestinoNovo('pendente')">⏳ Fila de Pendentes</button>
+            </div>
+          </div>
+          <div id="grpNovoAnoAba"><label class="f-label" for="novoAnoAba">Ano (Aba) *</label><select id="novoAnoAba" class="f-select" required></select></div>
+          <div id="grpNovoInicio"><label class="f-label" for="novoInicio">Data de início</label><input type="date" id="novoInicio" class="f-input"></div>
+          <div id="grpNovoPrio" class="full" style="display:none;">
+            <label class="f-label" for="novoPrio">Prioridade na fila</label>
+            <select id="novoPrio" class="f-select">
+              <option value="Alta">Alta</option>
+              <option value="Média" selected>Média</option>
+              <option value="Baixa">Baixa</option>
+            </select>
+          </div>
           <div class="full"><label class="f-label" for="novoTitulo">Título *</label><input type="text" id="novoTitulo" class="f-input" required placeholder="Nome do livro"></div>
           <div><label class="f-label" for="novoAutor">Autor *</label><input type="text" id="novoAutor" class="f-input" required placeholder="Nome do autor" onblur="autoNacNovo(false)"></div>
-          <div>
+          <div id="grpNovoNac">
             <label class="f-label" for="novoNac"><span>Nacionalidade</span><span id="novoNacStatus" class="f-hint"></span></label>
             <div class="input-row">
               <input type="text" id="novoNac" class="f-input" placeholder="Ex: Brasileiro...">
@@ -294,7 +323,13 @@
           <div><label class="f-label" for="novoAnoPub">Ano de publicação</label><input type="number" id="novoAnoPub" class="f-input" placeholder="2024" min="1000" max="2100"></div>
           <div id="grpNovoPags"><label class="f-label" for="novoPags">Nº de páginas</label><input type="number" id="novoPags" class="f-input" placeholder="320" min="1"></div>
           <div id="grpNovoHoras" style="display:none;"><label class="f-label" for="novoHoras">Duração (HH:MM)</label><input type="text" id="novoHoras" class="f-input" placeholder="10:35" pattern="^\d{1,3}:\d{2}$"></div>
-          <div class="full"><label class="f-label" for="novoCapa">Link da capa</label><input type="url" id="novoCapa" class="f-input" placeholder="Preenchido pela busca ou cole uma URL"></div>
+          <div id="grpNovoCapa" class="full"><label class="f-label" for="novoCapa">Link da capa</label><input type="url" id="novoCapa" class="f-input" placeholder="Preenchido pela busca ou cole uma URL"></div>
+          <div class="full">
+            <label class="bib-toggle meta-toggle checked" id="novoMetaBox">
+              <input type="checkbox" id="novoMetaCheck" checked onchange="atualizarMetaBoxVisual('novo')">
+              <span>🎯 Incluir na Meta de <strong id="novoMetaAnoLbl">2026</strong></span>
+            </label>
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-pill" onclick="fecharModal('modalNovo')">Cancelar</button>
@@ -666,12 +701,47 @@
           <div id="grpEditPags"><label class="f-label" for="editPags">Nº de páginas</label><input type="number" id="editPags" class="f-input" placeholder="320" min="1"></div>
           <div id="grpEditHoras" style="display:none;"><label class="f-label" for="editHoras">Duração (HH:MM)</label><input type="text" id="editHoras" class="f-input" placeholder="10:35" pattern="^\d{1,3}:\d{2}(:\d{2})?$"></div>
           <div id="grpEditCapa" class="full"><label class="f-label" for="editCapa">Link da capa</label><input type="url" id="editCapa" class="f-input" placeholder="https://..."></div>
+          <div id="grpEditMeta" class="full">
+            <label class="bib-toggle meta-toggle" id="editMetaBox">
+              <input type="checkbox" id="editMetaCheck" onchange="atualizarMetaBoxVisual('edit')">
+              <span>🎯 Parte da Meta de <strong id="editMetaAnoLbl">2026</strong></span>
+            </label>
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-pill" onclick="fecharModal('modalEditar')">Cancelar</button>
           <button type="submit" class="btn-pill btn-pill-primary" id="btnEditSalvar">Salvar Alterações</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 10: RESUMO DA META DO ANO ================= -->
+  <div class="modal-backdrop" id="modalMeta" onclick="fecharSeFora(event, 'modalMeta')">
+    <div class="modal-card">
+      <button type="button" class="modal-close" onclick="fecharModal('modalMeta')">✕</button>
+      <h2 class="modal-heading" id="metaModalTitle">🎯 Meta de Leitura 2026</h2>
+      <div class="modal-sub" id="metaModalSub">Acompanhe os livros escolhidos para a sua meta deste ano.</div>
+
+      <div class="meta-summary-card">
+        <div class="meta-summary-top">
+          <div>
+            <div class="meta-summary-big" id="metaModalBig">0 / 0</div>
+            <div class="meta-summary-desc" id="metaModalDesc">Nenhum livro na meta ainda</div>
+          </div>
+          <div class="meta-summary-pct" id="metaModalPct">0%</div>
+        </div>
+        <div class="rn-bar-track" style="margin-top:10px;">
+          <div class="rn-bar-fill meta-bar-fill" id="metaModalBar" style="width:0%;"></div>
+        </div>
+      </div>
+
+      <div id="metaModalBody"></div>
+
+      <div class="modal-footer" style="flex-wrap:wrap;">
+        <button type="button" class="btn-pill" id="btnMetaFiltrar" onclick="filtrarEstantePelaMeta()">🔍 Ver na estante</button>
+        <button type="button" class="btn-pill btn-pill-primary" onclick="adicionarNovoDaMeta()">➕ Adicionar à meta</button>
+      </div>
     </div>
   </div>
 

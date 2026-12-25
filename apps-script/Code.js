@@ -39,6 +39,12 @@ function toNumeroSeguro_(val) {
   return (isFinite(n) && n > 0) ? n : '';
 }
 
+function normalizarMetaAno_(val) {
+  if (val === '' || val === null || val === undefined || val === false) return '';
+  const n = Number(String(val).trim());
+  return (isFinite(n) && n >= 2000 && n <= 2100) ? Math.floor(n) : '';
+}
+
 function parseDataIso_(iso) {
   const txt = String(iso || '').trim();
   if (!txt) return '';
@@ -77,6 +83,17 @@ function encontrarProximaLinhaVazia_(sheet) {
   for (let i = 0; i < valoresColA.length; i++) {
     if (valoresColA[i][0] === '' || valoresColA[i][0] === null) {
       return i + 4;
+    }
+  }
+  return ultimaLinha + 1;
+}
+
+function encontrarProximaLinhaVaziaPendentes_(sheet) {
+  const ultimaLinha = Math.max(sheet.getLastRow(), 3);
+  const valoresColA = sheet.getRange(3, 1, ultimaLinha - 2, 1).getValues();
+  for (let i = 0; i < valoresColA.length; i++) {
+    if (valoresColA[i][0] === '' || valoresColA[i][0] === null) {
+      return i + 3;
     }
   }
   return ultimaLinha + 1;
@@ -175,6 +192,9 @@ function doPost(e) {
     if (action === 'salvar_progresso') {
       return jsonResponse_({ ok: true, data: salvarProgressoLivro(dados) });
     }
+    if (action === 'toggle_meta') {
+      return jsonResponse_({ ok: true, data: salvarMetaLivro(dados) });
+    }
     if (action === 'identificar_capa') {
       return jsonResponse_({ ok: true, data: identificarLivroPelaCapa_(dados) });
     }
@@ -215,7 +235,7 @@ function getDadosBibliotecaV2() {
     if (ultimaLinha < 4) return;
 
     const numLinhas = ultimaLinha - 3;
-    const maxCols = Math.min(sheet.getMaxColumns(), 25);
+    const maxCols = Math.min(sheet.getMaxColumns(), 26);
     const display = sheet.getRange(4, 1, numLinhas, maxCols).getDisplayValues();
     const rawVals = sheet.getRange(4, 1, numLinhas, Math.min(maxCols, 18)).getValues();
 
@@ -283,16 +303,18 @@ function getDadosBibliotecaV2() {
         queroConversar: (r[22] || '').trim(),
         capa: maxCols >= 24 ? (r[23] || '').trim() : '',
         progresso: maxCols >= 25 ? (r[24] || '').trim() : '',
+        metaAno: maxCols >= 26 ? normalizarMetaAno_(r[25]) : '',
         prioridade: ''
       });
     }
   });
 
-  // 2) Aba Pendentes (linha 3 em diante, cols A–F)
+  // 2) Aba Pendentes (linha 3 em diante, cols A–G)
   let totalPendentes = 0;
   const sheetPend = ss.getSheetByName('Pendentes');
   if (sheetPend && sheetPend.getLastRow() >= 3) {
-    const vals = sheetPend.getRange(3, 1, sheetPend.getLastRow() - 2, 6).getValues();
+    const maxColsPend = Math.min(sheetPend.getMaxColumns(), 7);
+    const vals = sheetPend.getRange(3, 1, sheetPend.getLastRow() - 2, maxColsPend).getValues();
     for (let i = 0; i < vals.length; i++) {
       const r = vals[i];
       const titulo = String(r[0] || '').trim();
@@ -329,6 +351,7 @@ function getDadosBibliotecaV2() {
         queroConversar: '',
         capa: '',
         progresso: '',
+        metaAno: maxColsPend >= 7 ? normalizarMetaAno_(r[6]) : '',
         prioridade: String(r[4] || 'Média').trim()
       });
     }
@@ -355,7 +378,43 @@ function getDadosBibliotecaV2() {
 
 /* ================= ESCRITA / CRUD DE LIVROS ================= */
 
+function salvarNovoPendente_(dados) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Pendentes');
+  if (!sheet) throw new Error('A aba "Pendentes" não foi encontrada.');
+
+  const titulo = String(dados.titulo || '').trim();
+  if (!titulo) throw new Error('O título do livro é obrigatório.');
+
+  const autor = String(dados.autor || '').trim();
+  const formato = String(dados.formato || 'Físico').trim();
+  const paginas = (formato !== 'Audio' && dados.paginas) ? Number(dados.paginas) : '';
+  const anoPub = dados.anoPublicacao ? Number(dados.anoPublicacao) : '';
+  const prioridade = String(dados.prioridade || 'Média').trim();
+  const metaAno = normalizarMetaAno_(dados.metaAno);
+
+  const linha = encontrarProximaLinhaVaziaPendentes_(sheet);
+  sheet.getRange(linha, 1, 1, 7).setValues([[
+    titulo,
+    autor,
+    paginas,
+    anoPub,
+    prioridade,
+    formato,
+    metaAno
+  ]]);
+
+  return {
+    sucesso: true,
+    mensagem: '"' + titulo + '" adicionado em Pendentes (linha ' + linha + ')' + (metaAno ? ' • Meta ' + metaAno : '') + '!'
+  };
+}
+
 function salvarNovoLivro(dados) {
+  if (dados.destino === 'pendente' || dados.anoAba === 'Pendentes') {
+    return salvarNovoPendente_(dados);
+  }
+
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName(dados.anoAba);
   if (!sheet) throw new Error('A aba "' + dados.anoAba + '" não foi encontrada.');
@@ -389,6 +448,11 @@ function salvarNovoLivro(dados) {
 
   if (dados.capa && String(dados.capa).trim() !== '') {
     sheet.getRange(linha, 24).setValue(String(dados.capa).trim().replace(/^http:\/\//i, 'https://'));
+  }
+
+  const metaAno = normalizarMetaAno_(dados.metaAno);
+  if (metaAno) {
+    sheet.getRange(linha, 26).setValue(metaAno);
   }
 
   let avisoPendente = '';
@@ -444,6 +508,9 @@ function editarLivro(dados) {
       prioridade,
       formato
     ]]);
+    if (dados.metaAno !== undefined) {
+      sheet.getRange(linha, 7).setValue(normalizarMetaAno_(dados.metaAno));
+    }
     return {
       sucesso: true,
       mensagem: '"' + titulo + '" atualizado em Pendentes!'
@@ -481,6 +548,10 @@ function editarLivro(dados) {
   if (dados.capa !== undefined) {
     const urlCapa = String(dados.capa || '').trim().replace(/^http:\/\//i, 'https://');
     sheet.getRange(linha, 24).setValue(urlCapa);
+  }
+
+  if (dados.metaAno !== undefined) {
+    sheet.getRange(linha, 26).setValue(normalizarMetaAno_(dados.metaAno));
   }
 
   return {
@@ -561,14 +632,51 @@ function salvarProgressoLivro(dados) {
   };
 }
 
+function salvarMetaLivro(dados) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const nomeAba = String(dados.aba || '').trim();
+  const sheet = ss.getSheetByName(nomeAba);
+  if (!sheet) throw new Error('Aba "' + nomeAba + '" não encontrada.');
+
+  const linha = Number(dados.linha);
+  const linhaMin = nomeAba === 'Pendentes' ? 3 : 4;
+  if (!linha || linha < linhaMin) throw new Error('Linha inválida.');
+
+  if (dados.titulo) {
+    const atual = String(sheet.getRange(linha, 1).getValue() || '').trim();
+    if (normalizarTexto_(atual) !== normalizarTexto_(dados.titulo)) {
+      throw new Error('A linha deste livro mudou na planilha. Toque em ↻ para sincronizar.');
+    }
+  }
+
+  const colMeta = nomeAba === 'Pendentes' ? 7 : 26;
+  const valor = normalizarMetaAno_(dados.metaAno);
+  sheet.getRange(linha, colMeta).setValue(valor);
+
+  const tit = String(dados.titulo || 'Livro').trim();
+  return {
+    sucesso: true,
+    metaAno: valor,
+    mensagem: valor ? ('"' + tit + '" entrou na Meta de ' + valor + '!') : ('"' + tit + '" removido da Meta.')
+  };
+}
+
 function iniciarLivroPendente(dados) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheetPend = ss.getSheetByName('Pendentes');
+
+  if (dados.metaAno === undefined && sheetPend && dados.linhaPendente) {
+    const linhaP = Number(dados.linhaPendente);
+    const tituloNaLinha = String(sheetPend.getRange(linhaP, 1).getValue() || '').trim();
+    if (normalizarTexto_(tituloNaLinha) === normalizarTexto_(dados.titulo) && sheetPend.getMaxColumns() >= 7) {
+      dados.metaAno = normalizarMetaAno_(sheetPend.getRange(linhaP, 7).getValue());
+    }
+  }
+
   dados.ignorarAutoRemocaoPendentes = true;
   const res = salvarNovoLivro(dados);
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheetPend = ss.getSheetByName('Pendentes');
   let removido = false;
-
   if (sheetPend && dados.linhaPendente) {
     const linha = Number(dados.linhaPendente);
     const tituloNaLinha = String(sheetPend.getRange(linha, 1).getValue() || '').trim();
