@@ -500,17 +500,91 @@ function renderStats(s) {
   });
 }
 
-/* ================= META DO ANO (ANEL CIRCULAR & MODAL) ================= */
+/* ================= META DO ANO (ANEL CIRCULAR, VOLUMES & HISTÓRICO) ================= */
+let anoMetaModalAtual = new Date().getFullYear();
+let anoFiltroMetaAtual = new Date().getFullYear();
+
+function anoConclusaoLivro(l) {
+  if (!l || l.status !== 'lido') return null;
+  const iso = brParaIso(l.termino);
+  if (iso && iso.length >= 4) return Number(iso.substring(0, 4));
+  return /^\d{4}$/.test(String(l.aba || '')) ? Number(l.aba) : null;
+}
+
 function getLivrosMetaDoAno(ano) {
   const alvo = Number(ano || getAnoAtual());
   const todos = (dadosGlobais && dadosGlobais.livros) ? dadosGlobais.livros : [];
   const daMeta = todos.filter(l => Number(l.metaAno) === alvo);
-  const concluidos = daMeta.filter(l => l.status === 'lido');
-  const lendo = daMeta.filter(l => l.status === 'lendo');
-  const pendentes = daMeta.filter(l => l.status === 'pendente');
+
+  const concluidos = [];
+  const concluidosDepois = [];
+  const lendo = [];
+  const pendentes = [];
+
+  let pagsTotal = 0, pagsLidas = 0, pagsSemInfo = 0;
+  let minTotal = 0, minOuvidos = 0, audioSemInfo = 0;
+
+  daMeta.forEach(l => {
+    const isAudio = l.formato === 'Audio';
+    const pag = Number(l.paginas) || 0;
+    const durMin = isAudio ? parseMinutosCliente(l.horas) : 0;
+
+    let concluidoNoPrazo = false;
+    if (l.status === 'lido') {
+      const anoFim = anoConclusaoLivro(l);
+      if (!anoFim || anoFim <= alvo) {
+        concluidos.push(l);
+        concluidoNoPrazo = true;
+      } else {
+        concluidosDepois.push(l);
+      }
+    } else if (l.status === 'lendo') {
+      lendo.push(l);
+    } else {
+      pendentes.push(l);
+    }
+
+    if (isAudio) {
+      if (durMin > 0) {
+        minTotal += durMin;
+        if (concluidoNoPrazo) {
+          minOuvidos += durMin;
+        } else if (l.status === 'lendo') {
+          const pInfo = calcularProgressoLivro(l);
+          const ouv = pInfo.modo === 'audio' ? pInfo.valor : Math.round((pInfo.pct / 100) * durMin);
+          minOuvidos += Math.min(durMin, Math.max(0, ouv));
+        }
+      } else {
+        audioSemInfo++;
+      }
+    } else {
+      if (pag > 0) {
+        pagsTotal += pag;
+        if (concluidoNoPrazo) {
+          pagsLidas += pag;
+        } else if (l.status === 'lendo') {
+          const pInfo = calcularProgressoLivro(l);
+          const lid = pInfo.modo === 'paginas' ? pInfo.valor : Math.round((pInfo.pct / 100) * pag);
+          pagsLidas += Math.min(pag, Math.max(0, lid));
+        }
+      } else {
+        pagsSemInfo++;
+      }
+    }
+  });
+
   const total = daMeta.length;
   const pct = total > 0 ? Math.round((concluidos.length / total) * 100) : 0;
-  return { ano: alvo, total, concluidos, lendo, pendentes, pct };
+  const pagsFaltam = Math.max(0, pagsTotal - pagsLidas);
+  const pagsPct = pagsTotal > 0 ? Math.round((pagsLidas / pagsTotal) * 100) : 0;
+  const minFaltam = Math.max(0, minTotal - minOuvidos);
+  const audioPct = minTotal > 0 ? Math.round((minOuvidos / minTotal) * 100) : 0;
+
+  return {
+    ano: alvo, total, concluidos, concluidosDepois, lendo, pendentes, pct,
+    pagsTotal, pagsLidas, pagsFaltam, pagsPct, pagsSemInfo,
+    minTotal, minOuvidos, minFaltam, audioPct, audioSemInfo
+  };
 }
 
 function renderAnelMeta() {
@@ -537,18 +611,72 @@ function renderAnelMeta() {
   }
 }
 
-function abrirModalMeta() {
+function abrirModalMeta(anoAlvo) {
   if (!dadosGlobais) return;
-  const info = getLivrosMetaDoAno(getAnoAtual());
-  document.getElementById('metaModalTitle').textContent = '🎯 Meta de Leitura ' + info.ano;
-  document.getElementById('metaModalSub').textContent = 'Livros marcados para a sua meta de ' + info.ano + ' (toque em qualquer livro para abrir a ficha).';
+  const anoAtual = getAnoAtual();
+  const alvo = Number(anoAlvo || anoAtual);
+  const historico = alvo < anoAtual;
+  anoMetaModalAtual = alvo;
+
+  const info = getLivrosMetaDoAno(alvo);
+  document.getElementById('metaModalTitle').textContent = (historico ? '📜 Histórico da Meta ' : '🎯 Meta de Leitura ') + info.ano;
+  document.getElementById('metaModalSub').textContent = historico
+    ? ('Registro histórico da sua meta de ' + info.ano + ' (livros concluídos só depois de ' + info.ano + ' aparecem separados).')
+    : ('Livros marcados para a sua meta de ' + info.ano + ' (toque em qualquer livro para abrir a ficha).');
   document.getElementById('metaModalBig').textContent = info.concluidos.length + ' / ' + info.total;
   document.getElementById('metaModalPct').textContent = info.pct + '%';
   document.getElementById('metaModalBar').style.width = info.pct + '%';
+
+  const partesDesc = [];
+  if (info.total > 0) {
+    partesDesc.push('✅ ' + info.concluidos.length + ' em ' + info.ano);
+    if (info.concluidosDepois.length) partesDesc.push('⏱️ ' + info.concluidosDepois.length + ' após ' + info.ano);
+    if (info.lendo.length) partesDesc.push('📖 ' + info.lendo.length + ' lendo');
+    if (info.pendentes.length) partesDesc.push('⏳ ' + info.pendentes.length + (historico ? ' em aberto' : ' pendente(s)'));
+  }
   document.getElementById('metaModalDesc').textContent = info.total > 0
-    ? ('✅ ' + info.concluidos.length + ' concluído(s) • 📖 ' + info.lendo.length + ' lendo • ⏳ ' + info.pendentes.length + ' pendente(s)')
-    : 'Nenhum livro marcado na meta de ' + info.ano + ' ainda.';
+    ? partesDesc.join(' • ')
+    : ('Nenhum livro marcado na meta de ' + info.ano + ' ainda.');
+
   document.getElementById('btnMetaFiltrar').style.display = info.total > 0 ? 'inline-flex' : 'none';
+  const btnAdd = document.getElementById('btnMetaAdicionar');
+  if (btnAdd) btnAdd.style.display = historico ? 'none' : 'inline-flex';
+
+  const volGrid = document.getElementById('metaVolGrid');
+  if (volGrid) {
+    if (info.total > 0) {
+      volGrid.style.display = 'grid';
+      document.getElementById('metaPagsPct').textContent = info.pagsTotal > 0 ? (info.pagsPct + '%') : '—';
+      document.getElementById('metaPagsVal').textContent = info.pagsTotal > 0
+        ? (formatarNumero(info.pagsLidas) + ' / ' + formatarNumero(info.pagsTotal))
+        : '—';
+      document.getElementById('metaPagsBar').style.width = info.pagsPct + '%';
+      let subP = 'Sem livros de texto';
+      if (info.pagsTotal > 0) {
+        subP = info.pagsFaltam === 0 ? '✓ Tudo lido!' : ('Faltam ' + formatarNumero(info.pagsFaltam) + ' págs');
+        if (info.pagsSemInfo > 0) subP += ' • +' + info.pagsSemInfo + ' s/ págs';
+      } else if (info.pagsSemInfo > 0) {
+        subP = info.pagsSemInfo + ' livro(s) sem nº de págs';
+      }
+      document.getElementById('metaPagsSub').textContent = subP;
+
+      document.getElementById('metaAudioPct').textContent = info.minTotal > 0 ? (info.audioPct + '%') : '—';
+      document.getElementById('metaAudioVal').textContent = info.minTotal > 0
+        ? (formatarTempoAudio(info.minOuvidos) + ' / ' + formatarTempoAudio(info.minTotal))
+        : '—';
+      document.getElementById('metaAudioBar').style.width = info.audioPct + '%';
+      let subA = 'Sem áudio na meta';
+      if (info.minTotal > 0) {
+        subA = info.minFaltam === 0 ? '✓ Tudo ouvido!' : ('Faltam ' + formatarTempoAudio(info.minFaltam));
+        if (info.audioSemInfo > 0) subA += ' • +' + info.audioSemInfo + ' s/ duração';
+      } else if (info.audioSemInfo > 0) {
+        subA = info.audioSemInfo + ' áudio(s) sem duração';
+      }
+      document.getElementById('metaAudioSub').textContent = subA;
+    } else {
+      volGrid.style.display = 'none';
+    }
+  }
 
   const body = document.getElementById('metaModalBody');
   body.innerHTML = '';
@@ -562,8 +690,9 @@ function abrirModalMeta() {
   const pesoPrio = p => { const s = normalizarPrioridade(p); return s === 'alta' ? 0 : (s === 'media' ? 1 : 2); };
   const grupos = [
     { titulo: '📖 Lendo agora (' + info.lendo.length + ')', lista: info.lendo, tipo: 'lendo' },
-    { titulo: '⏳ Pendentes da meta (' + info.pendentes.length + ')', lista: info.pendentes.slice().sort((a, b) => pesoPrio(a.prioridade) - pesoPrio(b.prioridade)), tipo: 'pendente' },
-    { titulo: '✅ Concluídos (' + info.concluidos.length + ')', lista: info.concluidos.slice().sort((a, b) => (brParaIso(b.termino) || '').localeCompare(brParaIso(a.termino) || '')), tipo: 'lido' }
+    { titulo: (historico ? '⏳ Em aberto (' : '⏳ Pendentes da meta (') + info.pendentes.length + ')', lista: info.pendentes.slice().sort((a, b) => pesoPrio(a.prioridade) - pesoPrio(b.prioridade)), tipo: 'pendente' },
+    { titulo: '⏱️ Concluídos após ' + info.ano + ' (' + info.concluidosDepois.length + ')', lista: info.concluidosDepois.slice().sort((a, b) => (brParaIso(b.termino) || '').localeCompare(brParaIso(a.termino) || '')), tipo: 'depois' },
+    { titulo: '✅ Concluídos em ' + info.ano + ' (' + info.concluidos.length + ')', lista: info.concluidos.slice().sort((a, b) => (brParaIso(b.termino) || '').localeCompare(brParaIso(a.termino) || '')), tipo: 'lido' }
   ];
 
   grupos.forEach(g => {
@@ -590,16 +719,22 @@ function abrirModalMeta() {
       const sub = document.createElement('div');
       sub.className = 'meta-book-meta';
       const partes = [l.autor];
-      if (g.tipo === 'lido' && l.termino) partes.push('Concluído em ' + l.termino);
+      if ((g.tipo === 'lido' || g.tipo === 'depois') && l.termino) partes.push('Concluído em ' + l.termino);
       if (g.tipo === 'pendente') partes.push('Prioridade ' + (l.prioridade || 'Média'));
       if (l.formato) partes.push(l.formato);
+      if (l.formato !== 'Audio' && l.paginas) partes.push(l.paginas + 'p');
+      if (l.formato === 'Audio' && l.horas) partes.push(l.horas);
       sub.textContent = partes.filter(Boolean).join(' • ');
       left.appendChild(tit);
       left.appendChild(sub);
       row.appendChild(left);
 
       const right = document.createElement('span');
-      if (g.tipo === 'lido' && l.nota >= 1 && l.nota <= 5) {
+      if (g.tipo === 'depois') {
+        const anoFim = anoConclusaoLivro(l);
+        right.className = 'tag tag-meta-late';
+        right.textContent = anoFim ? ('Em ' + anoFim) : 'Depois';
+      } else if (g.tipo === 'lido' && l.nota >= 1 && l.nota <= 5) {
         right.className = 'cat-stars';
         right.textContent = '★'.repeat(l.nota);
       } else if (g.tipo === 'lendo') {
@@ -624,9 +759,14 @@ function abrirModalMeta() {
 }
 
 function filtrarEstantePelaMeta() {
+  anoFiltroMetaAtual = anoMetaModalAtual || getAnoAtual();
   fecharModal('modalMeta');
   toggleNerdStats(false);
-  setStatusFiltro('meta');
+  statusFiltro = 'meta';
+  const pillMetaAno = document.getElementById('pillMetaAno');
+  if (pillMetaAno) pillMetaAno.textContent = anoFiltroMetaAtual;
+  document.querySelectorAll('.pill[data-status]').forEach(b => b.classList.toggle('active', b.getAttribute('data-status') === 'meta'));
+  atualizarTela();
 }
 
 function adicionarNovoDaMeta() {
@@ -668,6 +808,11 @@ function setModo(m) {
 }
 function setStatusFiltro(st) {
   statusFiltro = st;
+  if (st === 'meta') {
+    anoFiltroMetaAtual = getAnoAtual();
+    const pillMetaAno = document.getElementById('pillMetaAno');
+    if (pillMetaAno) pillMetaAno.textContent = anoFiltroMetaAtual;
+  }
   document.querySelectorAll('.pill[data-status]').forEach(b => b.classList.toggle('active', b.getAttribute('data-status') === st));
   atualizarTela();
 }
@@ -675,7 +820,7 @@ function setSubFiltro(v) { subFiltro = (subFiltro === v) ? '' : v; atualizarTela
 
 function getLivrosBaseFiltrados() {
   if (!dadosGlobais) return [];
-  const anoAtual = getAnoAtual();
+  const anoMetaFiltro = anoFiltroMetaAtual || getAnoAtual();
   const queryPrep = normalizar(termoBusca).replace(/\b([1-5])\s*(estrelas?|★|\*)\b/g, 'nota_$1');
   const tokens = queryPrep ? queryPrep.split(/\s+/).filter(Boolean) : [];
   return (dadosGlobais.livros || []).filter(l => {
@@ -683,7 +828,7 @@ function getLivrosBaseFiltrados() {
     if (statusFiltro === 'lendo' && l.status !== 'lendo') return false;
     if (statusFiltro === 'pendente' && l.status !== 'pendente') return false;
     if (statusFiltro === 'bibvida' && !l.bibVida) return false;
-    if (statusFiltro === 'meta' && Number(l.metaAno) !== anoAtual) return false;
+    if (statusFiltro === 'meta' && Number(l.metaAno) !== anoMetaFiltro) return false;
     for (let i = 0; i < tokens.length; i++) if (!l._search.includes(tokens[i])) return false;
     return true;
   });
@@ -701,7 +846,10 @@ function atualizarTela() {
     if (lendo.length) secoes.push({ titulo: '📖 Lendo Agora', livros: lendo });
     (dadosGlobais.abasLeitura || []).forEach(aba => {
       const arr = base.filter(l => l.aba === aba && l.status === 'lido');
-      if (arr.length) secoes.push({ titulo: aba, livros: arr });
+      if (arr.length) {
+        const anoMetaSec = (/^\d{4}$/.test(aba) && Number(aba) >= 2026) ? Number(aba) : null;
+        secoes.push({ titulo: aba, livros: arr, anoMeta: anoMetaSec });
+      }
     });
     const pends = base.filter(l => l.status === 'pendente');
     if (pends.length) {
@@ -812,6 +960,19 @@ function renderSecoes(secoes) {
     headerDiv.innerHTML = '<div class="shelf-title"><span></span><span class="shelf-count">' + sec.livros.length + (sec.livros.length === 1 ? ' livro' : ' livros') + '</span></div>';
     headerDiv.querySelector('.shelf-title span').textContent = sec.titulo;
 
+    if (sec.anoMeta) {
+      const mInfo = getLivrosMetaDoAno(sec.anoMeta);
+      if (mInfo.total > 0) {
+        const metaPill = document.createElement('button');
+        metaPill.type = 'button';
+        metaPill.className = 'shelf-meta-pill' + (mInfo.concluidos.length >= mInfo.total ? ' is-complete' : '');
+        metaPill.textContent = '🎯 Meta ' + sec.anoMeta + ': ' + mInfo.concluidos.length + '/' + mInfo.total + ' (' + mInfo.pct + '%)';
+        metaPill.title = 'Ver resumo da Meta de ' + sec.anoMeta;
+        metaPill.onclick = () => abrirModalMeta(sec.anoMeta);
+        headerDiv.querySelector('.shelf-title').appendChild(metaPill);
+      }
+    }
+
     if (visualizacao === 'lombadas') {
       const arrows = document.createElement('div');
       arrows.className = 'shelf-arrows';
@@ -875,7 +1036,14 @@ function rolarPrateleira(id, d) { const el = document.getElementById(id); if (el
 function renderBadgesFicha(l) {
   const badges = [];
   if (l.bibVida) badges.push('<span class="tag tag-bib">🏆 Biblioteca da Vida</span>');
-  if (l.metaAno) badges.push('<span class="tag tag-meta">🎯 Meta ' + escapeHtml(l.metaAno) + '</span>');
+  if (l.metaAno) {
+    const anoFim = anoConclusaoLivro(l);
+    if (anoFim && anoFim > Number(l.metaAno)) {
+      badges.push('<span class="tag tag-meta-late">🎯 Meta ' + escapeHtml(l.metaAno) + ' • concluído em ' + escapeHtml(anoFim) + '</span>');
+    } else {
+      badges.push('<span class="tag tag-meta">🎯 Meta ' + escapeHtml(l.metaAno) + '</span>');
+    }
+  }
   if (l.status === 'lendo') badges.push('<span class="tag tag-lendo">📖 Lendo agora</span>');
   if (l.status === 'pendente') badges.push('<span class="tag tag-pend">⏳ Pendente • ' + escapeHtml(l.prioridade || 'Média') + '</span>');
   if (l.formato) badges.push('<span class="tag">' + escapeHtml(l.formato) + '</span>');

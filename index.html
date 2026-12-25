@@ -734,13 +734,38 @@
         <div class="rn-bar-track" style="margin-top:10px;">
           <div class="rn-bar-fill meta-bar-fill" id="metaModalBar" style="width:0%;"></div>
         </div>
+
+        <div class="meta-vol-grid" id="metaVolGrid" style="display:none;">
+          <div class="meta-vol-card">
+            <div class="meta-vol-head">
+              <span class="meta-vol-lbl">📄 Páginas</span>
+              <span class="meta-vol-pct" id="metaPagsPct">0%</span>
+            </div>
+            <div class="meta-vol-val" id="metaPagsVal">0 / 0</div>
+            <div class="rn-bar-track meta-vol-track">
+              <div class="rn-bar-fill meta-vol-fill-pags" id="metaPagsBar" style="width:0%;"></div>
+            </div>
+            <div class="meta-vol-sub" id="metaPagsSub">Faltam 0 págs</div>
+          </div>
+          <div class="meta-vol-card">
+            <div class="meta-vol-head">
+              <span class="meta-vol-lbl">🎧 Audiolivros</span>
+              <span class="meta-vol-pct" id="metaAudioPct">0%</span>
+            </div>
+            <div class="meta-vol-val" id="metaAudioVal">0h / 0h</div>
+            <div class="rn-bar-track meta-vol-track">
+              <div class="rn-bar-fill meta-vol-fill-audio" id="metaAudioBar" style="width:0%;"></div>
+            </div>
+            <div class="meta-vol-sub" id="metaAudioSub">Sem áudio na meta</div>
+          </div>
+        </div>
       </div>
 
       <div id="metaModalBody"></div>
 
       <div class="modal-footer" style="flex-wrap:wrap;">
         <button type="button" class="btn-pill" id="btnMetaFiltrar" onclick="filtrarEstantePelaMeta()">🔍 Ver na estante</button>
-        <button type="button" class="btn-pill btn-pill-primary" onclick="adicionarNovoDaMeta()">➕ Adicionar à meta</button>
+        <button type="button" class="btn-pill btn-pill-primary" id="btnMetaAdicionar" onclick="adicionarNovoDaMeta()">➕ Adicionar à meta</button>
       </div>
     </div>
   </div>
