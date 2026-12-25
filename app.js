@@ -231,44 +231,192 @@ function normalizarPrioridade(p) {
   if (s === 'media') return 'media';
   return 'baixa';
 }
-async function consultarGoogleBooks(query, maxResults) {
+function limparUrlCapaGoogle(url) {
+  return String(url || '')
+    .replace(/^http:\/\//i, 'https://')
+    .replace(/&edge=curl/gi, '');
+}
+async function consultarGoogleBooks(query, maxResults, langPt) {
   try {
-    const r = await fetch('https://www.googleapis.com/books/v1/volumes?q=' + encodeURIComponent(query) + '&maxResults=' + (maxResults || 6) + '&printType=books');
+    let url = 'https://www.googleapis.com/books/v1/volumes?q=' + encodeURIComponent(query) + '&maxResults=' + (maxResults || 6) + '&printType=books';
+    if (langPt) url += '&langRestrict=pt';
+    const r = await fetch(url);
     if (!r.ok) return [];
     const j = await r.json();
     return (j.items || []).map(it => {
       const i = it.volumeInfo || {};
       const ano = i.publishedDate ? i.publishedDate.substring(0, 4) : '';
-      const capa = i.imageLinks ? (i.imageLinks.thumbnail || i.imageLinks.smallThumbnail || '') : '';
+      const imgs = i.imageLinks || {};
+      const capa = imgs.extraLarge || imgs.large || imgs.medium || imgs.thumbnail || imgs.smallThumbnail || '';
       return {
         titulo: i.title || '',
         autor: i.authors ? i.authors.join(', ') : '',
         editora: i.publisher || '',
         ano: /^\d{4}$/.test(ano) ? ano : '',
         paginas: i.pageCount || '',
-        capa: capa.replace(/^http:\/\//i, 'https://')
+        capa: limparUrlCapaGoogle(capa),
+        fonte: 'Google Books'
       };
-    });
+    }).filter(x => x.titulo);
   } catch (e) {
     return [];
   }
 }
-async function consultarOpenLibrary(query, limit) {
+async function consultarOpenLibrary(query, limit, isIsbn) {
   try {
-    const r = await fetch('https://openlibrary.org/search.json?q=' + encodeURIComponent(query) + '&limit=' + (limit || 6));
-    if (!r.ok) return [];
-    const j = await r.json();
-    return (j.docs || []).map(d => ({
-      titulo: d.title || '',
-      autor: d.author_name ? d.author_name.join(', ') : '',
-      editora: d.publisher ? d.publisher[0] : '',
-      ano: d.first_publish_year ? String(d.first_publish_year) : '',
-      paginas: d.number_of_pages_median || '',
-      capa: d.cover_i ? 'https://covers.openlibrary.org/b/id/' + d.cover_i + '-L.jpg' : ''
-    }));
+    const out = [];
+    if (isIsbn) {
+      const dig = String(query || '').replace(/[^0-9Xx]/g, '');
+      try {
+        const rIsbn = await fetch('https://openlibrary.org/isbn/' + encodeURIComponent(dig) + '.json');
+        if (rIsbn.ok) {
+          const d = await rIsbn.json();
+          const anoM = String(d.publish_date || '').match(/\d{4}/);
+          const capaId = Array.isArray(d.covers) && d.covers[0] ? d.covers[0] : '';
+          if (d.title) {
+            out.push({
+              titulo: d.title || '',
+              autor: '',
+              editora: Array.isArray(d.publishers) ? d.publishers[0] : '',
+              ano: anoM ? anoM[0] : '',
+              paginas: d.number_of_pages || '',
+              capa: capaId ? 'https://covers.openlibrary.org/b/id/' + capaId + '-L.jpg' : '',
+              fonte: 'Open Library'
+            });
+          }
+        }
+      } catch (e) {}
+    }
+
+    const qs = isIsbn ? ('isbn=' + encodeURIComponent(query)) : ('q=' + encodeURIComponent(query));
+    const r = await fetch('https://openlibrary.org/search.json?' + qs + '&limit=' + (limit || 6));
+    if (r.ok) {
+      const j = await r.json();
+      (j.docs || []).forEach(d => {
+        if (!d.title) return;
+        out.push({
+          titulo: d.title || '',
+          autor: d.author_name ? d.author_name.join(', ') : '',
+          editora: d.publisher ? d.publisher[0] : '',
+          ano: d.first_publish_year ? String(d.first_publish_year) : '',
+          paginas: d.number_of_pages_median || '',
+          capa: d.cover_i ? 'https://covers.openlibrary.org/b/id/' + d.cover_i + '-L.jpg' : '',
+          fonte: 'Open Library'
+        });
+      });
+    }
+    return out;
   } catch (e) {
     return [];
   }
+}
+async function consultarBrasilApiIsbn(dig) {
+  try {
+    const r = await fetch('https://brasilapi.com.br/api/isbn/v1/' + encodeURIComponent(dig));
+    if (!r.ok) return [];
+    const d = await r.json();
+    if (!d || !d.title) return [];
+    return [{
+      titulo: d.title || '',
+      autor: Array.isArray(d.authors) ? d.authors.join(', ') : '',
+      editora: d.publisher || '',
+      ano: d.year ? String(d.year) : '',
+      paginas: d.page_count || '',
+      capa: d.cover_url ? String(d.cover_url).replace(/^http:\/\//i, 'https://') : '',
+      fonte: 'BrasilAPI'
+    }];
+  } catch (e) {
+    return [];
+  }
+}
+async function consultarAppleBooks(termo, isbn) {
+  try {
+    const itens = await apiGet('apple_books', { q: termo || '', isbn: isbn || '' });
+    if (!Array.isArray(itens)) return [];
+    return itens.map(it => Object.assign({}, it, { fonte: 'Apple Books' })).filter(x => x.titulo);
+  } catch (e) {
+    return [];
+  }
+}
+function chaveMesclagemLivro(item) {
+  const titBase = normalizar(String(item.titulo || '').split(/\s*[:\-—]\s*/)[0]).replace(/[^a-z0-9\s]/g, '').trim();
+  const autBase = normalizar(String(item.autor || '').split(/,| e | & /i)[0]).replace(/[^a-z0-9\s]/g, '').trim().split(/\s+/).pop() || '';
+  return titBase + '|' + autBase;
+}
+function mesclarResultadosLivros(fontes, ehIsbn) {
+  const pesoMeta = { 'BrasilAPI': 4, 'Google Books': 3, 'Open Library': 2, 'Apple Books': 1 };
+  const pesoCapa = { 'Apple Books': 4, 'Google Books': 3, 'BrasilAPI': 2, 'Open Library': 1 };
+
+  const todos = []
+    .concat(fontes.brasilApi || [])
+    .concat(fontes.google || [])
+    .concat(fontes.apple || [])
+    .concat(fontes.openLibrary || [])
+    .filter(x => x && x.titulo);
+
+  if (!todos.length) return [];
+
+  if (ehIsbn) {
+    const melhor = { titulo: '', autor: '', editora: '', ano: '', paginas: '', capa: '', fontes: [] };
+    const porMeta = todos.slice().sort((a, b) => (pesoMeta[b.fonte] || 0) - (pesoMeta[a.fonte] || 0));
+    const porCapa = todos.slice().sort((a, b) => (pesoCapa[b.fonte] || 0) - (pesoCapa[a.fonte] || 0));
+
+    porMeta.forEach(it => {
+      if (!melhor.titulo && it.titulo) melhor.titulo = it.titulo;
+      if (!melhor.autor && it.autor) melhor.autor = it.autor;
+      if (!melhor.editora && it.editora) melhor.editora = it.editora;
+      if (!melhor.ano && it.ano) melhor.ano = it.ano;
+      if (!melhor.paginas && it.paginas) melhor.paginas = it.paginas;
+      if (it.fonte && !melhor.fontes.includes(it.fonte)) melhor.fontes.push(it.fonte);
+    });
+    for (let i = 0; i < porCapa.length; i++) {
+      if (porCapa[i].capa) { melhor.capa = porCapa[i].capa; break; }
+    }
+    return melhor.titulo ? [melhor] : [];
+  }
+
+  const grupos = new Map();
+  todos.forEach(it => {
+    const chFull = chaveMesclagemLivro(it);
+    const chTit = chFull.split('|')[0];
+    let chaveUso = chFull;
+    if (!grupos.has(chaveUso)) {
+      for (const [k] of grupos.entries()) {
+        if (k.split('|')[0] === chTit && (!k.split('|')[1] || !chFull.split('|')[1])) {
+          chaveUso = k;
+          break;
+        }
+      }
+    }
+    if (!grupos.has(chaveUso)) grupos.set(chaveUso, []);
+    grupos.get(chaveUso).push(it);
+  });
+
+  const mesclados = [];
+  grupos.forEach(arr => {
+    const item = { titulo: '', autor: '', editora: '', ano: '', paginas: '', capa: '', fontes: [] };
+    const porMeta = arr.slice().sort((a, b) => (pesoMeta[b.fonte] || 0) - (pesoMeta[a.fonte] || 0));
+    const porCapa = arr.slice().sort((a, b) => (pesoCapa[b.fonte] || 0) - (pesoCapa[a.fonte] || 0));
+
+    porMeta.forEach(it => {
+      if (!item.titulo && it.titulo) item.titulo = it.titulo;
+      if (!item.autor && it.autor) item.autor = it.autor;
+      if (!item.editora && it.editora) item.editora = it.editora;
+      if (!item.ano && it.ano) item.ano = it.ano;
+      if (!item.paginas && it.paginas) item.paginas = it.paginas;
+      if (it.fonte && !item.fontes.includes(it.fonte)) item.fontes.push(it.fonte);
+    });
+    for (let i = 0; i < porCapa.length; i++) {
+      if (porCapa[i].capa) { item.capa = porCapa[i].capa; break; }
+    }
+    if (item.titulo) mesclados.push(item);
+  });
+
+  mesclados.sort((a, b) => {
+    const score = x => (x.fontes.length * 3) + (x.capa ? 2 : 0) + (x.paginas ? 1 : 0) + (x.autor ? 1 : 0);
+    return score(b) - score(a);
+  });
+  return mesclados.slice(0, 8);
 }
 function formatarNumero(n) { return Number(n || 0).toLocaleString('pt-BR'); }
 function formatarTempoAudio(m) {
@@ -633,6 +781,17 @@ function abrirModalLivro(l) {
     grid.appendChild(d);
   });
 
+  const ondeBox = document.getElementById('mOndeLer');
+  if (ondeBox) {
+    if (l.status === 'pendente') {
+      preencherBlocoOndeLer(ondeBox, l.titulo, l.autor, false);
+      ondeBox.style.display = 'block';
+    } else {
+      ondeBox.style.display = 'none';
+      ondeBox.innerHTML = '';
+    }
+  }
+
   const tb = document.getElementById('mTemaBlock'), ab = document.getElementById('mAmpliouBlock');
   if (l.status === 'pendente') { tb.style.display = 'none'; ab.style.display = 'none'; }
   else {
@@ -959,33 +1118,67 @@ async function buscarLivroNovoWeb() {
   const dig = bruto.replace(/[^0-9Xx]/g, '');
   const ehIsbn = /^\d{10}(\d{3})?$|^\d{9}[Xx]$/.test(dig);
   btn.disabled = true; btn.textContent = '...'; lista.style.display = 'none'; lista.innerHTML = '';
-  let res = [], fonte = '';
+  status.textContent = ehIsbn ? 'Buscando em 4 bases...' : 'Buscando em 3 bases...';
 
-  if (ehIsbn && /^978(85|65)/.test(dig)) {
-    try {
-      status.textContent = 'BrasilAPI...';
-      const r = await fetch('https://brasilapi.com.br/api/isbn/v1/' + encodeURIComponent(dig));
-      if (r.ok) {
-        const d = await r.json(); fonte = 'BrasilAPI';
-        res = [{ titulo: d.title||'', autor: d.authors ? d.authors.join(', ') : '', editora: d.publisher||'', ano: d.year ? String(d.year) : '', paginas: d.page_count||'', capa: d.cover_url||'' }];
+  let res = [];
+  try {
+    if (ehIsbn) {
+      const [brR, gbR, olR, apR] = await Promise.allSettled([
+        consultarBrasilApiIsbn(dig),
+        consultarGoogleBooks('isbn:' + dig, 5, false),
+        consultarOpenLibrary(dig, 4, true),
+        consultarAppleBooks('', dig)
+      ]);
+      const fontes = {
+        brasilApi: brR.status === 'fulfilled' ? brR.value : [],
+        google: gbR.status === 'fulfilled' ? gbR.value : [],
+        openLibrary: olR.status === 'fulfilled' ? olR.value : [],
+        apple: apR.status === 'fulfilled' ? apR.value : []
+      };
+      res = mesclarResultadosLivros(fontes, true);
+
+      if (res.length && !res[0].capa && res[0].titulo) {
+        status.textContent = 'Buscando capa...';
+        const qCapa = [res[0].titulo, res[0].autor].filter(Boolean).join(' ');
+        const [apC, gbC] = await Promise.allSettled([
+          consultarAppleBooks(qCapa, ''),
+          consultarGoogleBooks(qCapa, 3, true)
+        ]);
+        const extraAp = apC.status === 'fulfilled' ? apC.value.find(x => x.capa) : null;
+        const extraGb = gbC.status === 'fulfilled' ? gbC.value.find(x => x.capa) : null;
+        const achou = extraAp || extraGb;
+        if (achou && achou.capa) {
+          res[0].capa = achou.capa;
+          if (achou.fonte && !res[0].fontes.includes(achou.fonte)) res[0].fontes.push(achou.fonte);
+        }
       }
-    } catch (e) {}
-  }
-  if (!res.length) {
-    status.textContent = 'Google Books...';
-    res = await consultarGoogleBooks(ehIsbn ? 'isbn:' + dig : bruto, 6);
-    if (res.length) fonte = 'Google Books';
-  }
-  if (!res.length) {
-    status.textContent = 'Open Library...';
-    res = await consultarOpenLibrary(ehIsbn ? dig : bruto, 6);
-    if (res.length) fonte = 'Open Library';
-  }
+    } else {
+      const [gbPtR, apR, olR] = await Promise.allSettled([
+        consultarGoogleBooks(bruto, 6, true),
+        consultarAppleBooks(bruto, ''),
+        consultarOpenLibrary(bruto, 5, false)
+      ]);
+      let googleRes = gbPtR.status === 'fulfilled' ? gbPtR.value : [];
+      if (!googleRes.length) {
+        googleRes = await consultarGoogleBooks(bruto, 6, false);
+      }
+      res = mesclarResultadosLivros({
+        brasilApi: [],
+        google: googleRes,
+        apple: apR.status === 'fulfilled' ? apR.value : [],
+        openLibrary: olR.status === 'fulfilled' ? olR.value : []
+      }, false);
+    }
+  } catch (e) {}
+
   btn.disabled = false; btn.textContent = 'Buscar';
   if (!res.length) { status.textContent = 'Nada encontrado.'; return; }
-  status.textContent = 'Via ' + fonte + ':'; lista.style.display = 'flex';
+
+  status.textContent = res.length === 1 ? '1 resultado combinado:' : res.length + ' resultados:';
+  lista.style.display = 'flex';
   res.forEach(l => {
-    const div = document.createElement('div'); div.className = 'api-item';
+    const div = document.createElement('div');
+    div.className = 'api-item';
     div.onclick = () => {
       if (l.titulo) document.getElementById('novoTitulo').value = l.titulo;
       if (l.autor) document.getElementById('novoAutor').value = l.autor;
@@ -995,9 +1188,40 @@ async function buscarLivroNovoWeb() {
       lista.style.display = 'none'; status.textContent = 'Preenchido!';
       document.getElementById('novoNac').value = ''; autoNacNovo(true);
     };
-    div.innerHTML = (l.capa ? '<img class="api-thumb" src="' + l.capa + '">' : '<div class="api-thumb"></div>') + '<div style="flex:1;min-width:0;"><div style="font-weight:600;font-size:13px;"></div><div style="font-size:11px;color:var(--muted);"></div></div>';
-    div.querySelector('div > div:first-child').textContent = l.titulo;
-    div.querySelector('div > div:last-child').textContent = [l.autor, l.editora, l.ano, l.paginas ? l.paginas + 'p' : ''].filter(Boolean).join(' • ');
+
+    if (l.capa) {
+      const img = document.createElement('img');
+      img.className = 'api-thumb';
+      img.src = l.capa;
+      img.alt = '';
+      div.appendChild(img);
+    } else {
+      const ph = document.createElement('div');
+      ph.className = 'api-thumb';
+      div.appendChild(ph);
+    }
+
+    const info = document.createElement('div');
+    info.style.cssText = 'flex:1;min-width:0;';
+
+    const titEl = document.createElement('div');
+    titEl.style.cssText = 'font-weight:600;font-size:13px;';
+    titEl.textContent = l.titulo;
+    info.appendChild(titEl);
+
+    const metaEl = document.createElement('div');
+    metaEl.style.cssText = 'font-size:11px;color:var(--muted);';
+    metaEl.textContent = [l.autor, l.editora, l.ano, l.paginas ? l.paginas + 'p' : ''].filter(Boolean).join(' • ');
+    info.appendChild(metaEl);
+
+    if (l.fontes && l.fontes.length) {
+      const badgeEl = document.createElement('span');
+      badgeEl.className = 'api-src-badge';
+      badgeEl.textContent = l.fontes.join(' + ');
+      info.appendChild(badgeEl);
+    }
+
+    div.appendChild(info);
     lista.appendChild(div);
   });
 }
@@ -2055,14 +2279,138 @@ async function consultarNacionalidadeAutor(autorBruto) {
   return { valor:'', origem:'' };
 }
 async function buscarCapasWeb(titulo, autor) {
-  const q = [titulo, autor].filter(Boolean).join(' ').trim(), capas = [];
-  const gb = await consultarGoogleBooks(q, 6);
-  gb.forEach(item => { if (item.capa && !capas.includes(item.capa)) capas.push(item.capa); });
-  if (capas.length < 4) {
-    const ol = await consultarOpenLibrary(q, 5);
-    ol.forEach(item => { if (item.capa && !capas.includes(item.capa)) capas.push(item.capa); });
+  const q = [titulo, autor].filter(Boolean).join(' ').trim();
+  if (!q) return [];
+  const capas = [];
+  const addCapas = lista => (lista || []).forEach(item => {
+    if (item && item.capa && !capas.includes(item.capa)) capas.push(item.capa);
+  });
+
+  const [apR, gbPtR, olR] = await Promise.allSettled([
+    consultarAppleBooks(q, ''),
+    consultarGoogleBooks(q, 6, true),
+    consultarOpenLibrary(q, 5, false)
+  ]);
+
+  if (apR.status === 'fulfilled') addCapas(apR.value);
+  if (gbPtR.status === 'fulfilled') addCapas(gbPtR.value);
+  if (olR.status === 'fulfilled') addCapas(olR.value);
+
+  if (capas.length < 3) {
+    const gbAll = await consultarGoogleBooks(q, 6, false);
+    addCapas(gbAll);
   }
-  return capas;
+  return capas.slice(0, 12);
+}
+
+/* ================= ATALHOS "ONDE LER" (MEC LIVROS, BIBLION, LOJAS) ================= */
+const cacheMecLivros = {};
+
+function montarSlugMercadoLivre(texto) {
+  return normalizar(texto)
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-');
+}
+
+function copiarTextoSeguro(texto) {
+  if (!texto) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texto).catch(() => {});
+    return;
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = texto;
+    ta.style.cssText = 'position:fixed;opacity:0;';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  } catch (e) {}
+}
+
+async function verificarMecComCache(titulo) {
+  const chave = normalizar(titulo);
+  if (!chave) return { encontrado: false, url: 'https://meclivros.mec.gov.br/' };
+  if (cacheMecLivros[chave]) return cacheMecLivros[chave];
+  try {
+    const res = await apiGet('verificar_mec', { titulo: titulo });
+    if (res && typeof res === 'object') {
+      cacheMecLivros[chave] = res;
+      return res;
+    }
+  } catch (e) {}
+  return { encontrado: false, url: 'https://meclivros.mec.gov.br/' };
+}
+
+function preencherBlocoOndeLer(container, titulo, autor, compacto) {
+  const titLimpo = String(titulo || '').trim();
+  const autLimpo = String(autor || '').trim();
+  const buscaCompleta = [titLimpo, autLimpo].filter(Boolean).join(' ').trim();
+  if (!container || !titLimpo) return;
+
+  container.innerHTML = '';
+
+  const lbl = document.createElement('div');
+  lbl.className = 'onde-ler-title';
+  lbl.textContent = compacto ? 'Onde ler / encontrar' : '🔍 Onde ler ou encontrar';
+  container.appendChild(lbl);
+
+  const row = document.createElement('div');
+  row.className = 'onde-ler-row';
+
+  const criarLink = (texto, href, titleTxt) => {
+    const a = document.createElement('a');
+    a.className = 'onde-btn';
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.href = href;
+    a.textContent = texto;
+    if (titleTxt) a.title = titleTxt;
+    return a;
+  };
+
+  const btnMec = criarLink('🏛️ MEC Livros', 'https://meclivros.mec.gov.br/', 'Verificar e abrir no MEC Livros');
+  btnMec.dataset.mecFound = '0';
+  btnMec.addEventListener('click', () => {
+    if (btnMec.dataset.mecFound !== '1') {
+      copiarTextoSeguro(titLimpo);
+      showToast('📋 Título copiado! Cole na busca do MEC Livros');
+    }
+  });
+  row.appendChild(btnMec);
+
+  row.appendChild(criarLink(
+    '📖 BibliON',
+    'https://biblion.odilo.us/opac/?query=' + encodeURIComponent(titLimpo),
+    'Buscar empréstimo digital gratuito na BibliON'
+  ));
+
+  row.appendChild(criarLink(
+    '🛒 Amazon',
+    'https://www.amazon.com.br/s?k=' + encodeURIComponent(buscaCompleta) + '&i=stripbooks',
+    'Pesquisar na Amazon Brasil'
+  ));
+
+  const slugMl = montarSlugMercadoLivre(buscaCompleta);
+  row.appendChild(criarLink(
+    '🛍️ Mercado Livre',
+    'https://lista.mercadolivre.com.br/livros/' + encodeURIComponent(slugMl),
+    'Pesquisar no Mercado Livre'
+  ));
+
+  container.appendChild(row);
+
+  verificarMecComCache(titLimpo).then(res => {
+    if (!btnMec.isConnected || !res || !res.encontrado || !res.url) return;
+    btnMec.href = res.url;
+    btnMec.dataset.mecFound = '1';
+    btnMec.classList.add('onde-btn-mec-ok');
+    btnMec.textContent = '✅ MEC Livros';
+    btnMec.title = 'Disponível no MEC Livros: ' + (res.tituloMec || titLimpo);
+  });
 }
 
 function abrirModal(id) { document.getElementById(id).classList.add('open'); }
@@ -2186,6 +2534,11 @@ async function pedirSugestaoBaristaIA() {
           buscarLivroNovoWeb();
         };
         act.appendChild(bAdd);
+
+        const ondeEl = document.createElement('div');
+        ondeEl.className = 'onde-ler-compact';
+        preencherBlocoOndeLer(ondeEl, s.titulo || '', s.autor || '', true);
+        card.appendChild(ondeEl);
       }
       listEl.appendChild(card);
     });

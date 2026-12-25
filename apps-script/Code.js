@@ -129,6 +129,12 @@ function doGet(e) {
     if (action === 'img_base64') {
       return jsonResponse_({ ok: true, data: buscarImagemBase64(p.url || '') });
     }
+    if (action === 'apple_books') {
+      return jsonResponse_({ ok: true, data: buscarAppleBooks_(p.q || '', p.isbn || '') });
+    }
+    if (action === 'verificar_mec') {
+      return jsonResponse_({ ok: true, data: verificarMecLivros_(p.titulo || '') });
+    }
 
     return jsonResponse_({ ok: false, erro: 'Ação desconhecida: ' + action });
   } catch (err) {
@@ -715,3 +721,133 @@ function consultarCuradorIA_(dados) {
     sugestoes: Array.isArray(parsed.sugestoes) ? parsed.sugestoes.slice(0, 5) : []
   };
 }
+
+/* ================= PROXIES DE BUSCA (APPLE BOOKS & MEC LIVROS) ================= */
+
+function buscarAppleBooks_(termo, isbn) {
+  const isbnLimpo = String(isbn || '').replace(/[^0-9Xx]/g, '');
+  const q = String(termo || '').trim();
+  const urls = [];
+
+  if (/^\d{10}(\d{3})?$|^\d{9}[Xx]$/.test(isbnLimpo)) {
+    urls.push('https://itunes.apple.com/lookup?isbn=' + encodeURIComponent(isbnLimpo) + '&country=br');
+  }
+  if (q) {
+    urls.push('https://itunes.apple.com/search?term=' + encodeURIComponent(q) + '&country=br&media=ebook&limit=6');
+  } else if (isbnLimpo) {
+    urls.push('https://itunes.apple.com/search?term=' + encodeURIComponent(isbnLimpo) + '&country=br&media=ebook&limit=6');
+  }
+
+  for (let u = 0; u < urls.length; u++) {
+    try {
+      const resp = UrlFetchApp.fetch(urls[u], { muteHttpExceptions: true });
+      if (resp.getResponseCode() !== 200) continue;
+      const json = JSON.parse(resp.getContentText() || '{}');
+      const results = Array.isArray(json.results) ? json.results : [];
+      if (!results.length) continue;
+
+      return results.slice(0, 6).map(item => {
+        const ano = item.releaseDate ? String(item.releaseDate).substring(0, 4) : '';
+        const art = String(item.artworkUrl100 || item.artworkUrl60 || '')
+          .replace(/^http:\/\//i, 'https://')
+          .replace(/\/\d+x\d+bb\./i, '/600x600bb.');
+        return {
+          titulo: String(item.trackName || item.collectionName || '').trim(),
+          autor: String(item.artistName || '').trim(),
+          editora: '',
+          ano: /^\d{4}$/.test(ano) ? ano : '',
+          paginas: '',
+          capa: art
+        };
+      }).filter(item => item.titulo);
+    } catch (e) {}
+  }
+
+  return [];
+}
+
+function extrairTokensTitulo_(str) {
+  const stop = {
+    o: 1, a: 1, os: 1, as: 1, de: 1, da: 1, do: 1, das: 1, dos: 1,
+    e: 1, em: 1, no: 1, na: 1, nos: 1, nas: 1, um: 1, uma: 1, uns: 1, umas: 1,
+    por: 1, para: 1, com: 1, sem: 1, the: 1, of: 1, and: 1, in: 1
+  };
+  return normalizarTexto_(str)
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(t => t && !stop[t]);
+}
+
+function verificarMecLivros_(titulo) {
+  const limpo = String(titulo || '').trim();
+  const baseUrl = 'https://meclivros.mec.gov.br/';
+  if (!limpo) return { encontrado: false, url: baseUrl };
+
+  const consultas = [limpo];
+  const tituloCurto = limpo.split(/\s*[:\-—]\s*/)[0].trim();
+  if (tituloCurto && tituloCurto.length >= 3 && tituloCurto !== limpo) {
+    consultas.push(tituloCurto);
+  }
+
+  const alvoNorm = normalizarTexto_(limpo);
+  const alvoCurtoNorm = normalizarTexto_(tituloCurto || limpo);
+  const tokensAlvo = extrairTokensTitulo_(tituloCurto || limpo);
+
+  for (let c = 0; c < consultas.length; c++) {
+    try {
+      const apiUrl = 'https://meclivros.mec.gov.br/api/backend/search/suggestions?query=' +
+        encodeURIComponent(consultas[c]) + '&limit=6';
+      const resp = UrlFetchApp.fetch(apiUrl, {
+        muteHttpExceptions: true,
+        headers: { 'Accept': 'application/json' }
+      });
+      if (resp.getResponseCode() !== 200) continue;
+
+      const json = JSON.parse(resp.getContentText() || '{}');
+      const sugestoes = Array.isArray(json.suggestions) ? json.suggestions : [];
+      const livros = sugestoes.filter(s => s && s.id && (!s.type || s.type === 'book'));
+      if (!livros.length) continue;
+
+      let melhor = null;
+      let melhorScore = 0;
+
+      for (let i = 0; i < livros.length; i++) {
+        const cand = livros[i];
+        const candText = String(cand.text || cand.title || '').trim();
+        const candNorm = normalizarTexto_(candText);
+        if (!candNorm) continue;
+
+        let score = 0;
+        if (candNorm === alvoNorm || candNorm === alvoCurtoNorm) {
+          score = 1.0;
+        } else if (alvoCurtoNorm.length >= 4 && (candNorm.indexOf(alvoCurtoNorm) !== -1 || alvoNorm.indexOf(candNorm) !== -1)) {
+          score = 0.9;
+        } else if (tokensAlvo.length) {
+          const candTokens = extrairTokensTitulo_(candText);
+          let hits = 0;
+          for (let t = 0; t < tokensAlvo.length; t++) {
+            if (candTokens.indexOf(tokensAlvo[t]) !== -1) hits++;
+          }
+          score = hits / tokensAlvo.length;
+        }
+
+        if (score > melhorScore) {
+          melhorScore = score;
+          melhor = { id: cand.id, texto: candText };
+        }
+      }
+
+      if (melhor && melhorScore >= 0.75) {
+        return {
+          encontrado: true,
+          id: melhor.id,
+          tituloMec: melhor.texto,
+          url: 'https://meclivros.mec.gov.br/search/view-work?id=' + encodeURIComponent(String(melhor.id))
+        };
+      }
+    } catch (e) {}
+  }
+
+  return { encontrado: false, url: baseUrl };
+}
+
