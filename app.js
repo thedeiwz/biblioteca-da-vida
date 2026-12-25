@@ -2331,18 +2331,19 @@ function copiarTextoSeguro(texto) {
   } catch (e) {}
 }
 
-async function verificarMecComCache(titulo) {
-  const chave = normalizar(titulo);
-  if (!chave) return { encontrado: false, url: 'https://meclivros.mec.gov.br/' };
+async function verificarMecComCache(titulo, autor) {
+  const chave = normalizar(titulo) + '|' + normalizar(autor);
+  const urlBusca = 'https://meclivros.mec.gov.br/search?search=' + encodeURIComponent(String(titulo || '').trim());
+  if (!normalizar(titulo)) return { encontrado: false, verificado: false, url: urlBusca };
   if (cacheMecLivros[chave]) return cacheMecLivros[chave];
   try {
-    const res = await apiGet('verificar_mec', { titulo: titulo });
+    const res = await apiGet('verificar_mec', { titulo: titulo, autor: autor || '' });
     if (res && typeof res === 'object') {
       cacheMecLivros[chave] = res;
       return res;
     }
   } catch (e) {}
-  return { encontrado: false, url: 'https://meclivros.mec.gov.br/' };
+  return { encontrado: false, verificado: false, url: urlBusca };
 }
 
 function preencherBlocoOndeLer(container, titulo, autor, compacto) {
@@ -2372,21 +2373,20 @@ function preencherBlocoOndeLer(container, titulo, autor, compacto) {
     return a;
   };
 
-  const btnMec = criarLink('🏛️ MEC Livros', 'https://meclivros.mec.gov.br/', 'Verificar e abrir no MEC Livros');
-  btnMec.dataset.mecFound = '0';
-  btnMec.addEventListener('click', () => {
-    if (btnMec.dataset.mecFound !== '1') {
-      copiarTextoSeguro(titLimpo);
-      showToast('📋 Título copiado! Cole na busca do MEC Livros');
-    }
-  });
+  const urlBuscaMec = 'https://meclivros.mec.gov.br/search?search=' + encodeURIComponent(titLimpo);
+  const btnMec = criarLink('🏛️ MEC Livros…', urlBuscaMec, 'Verificando catálogo do MEC Livros...');
   row.appendChild(btnMec);
 
-  row.appendChild(criarLink(
+  const btnBiblion = criarLink(
     '📖 BibliON',
-    'https://biblion.odilo.us/opac/?query=' + encodeURIComponent(titLimpo),
-    'Buscar empréstimo digital gratuito na BibliON'
-  ));
+    'https://biblion.arvore.com.br/biblioteca/busca/' + encodeURIComponent(titLimpo),
+    'Pesquisar na nova BibliON (Árvore) — requer login'
+  );
+  btnBiblion.addEventListener('click', () => {
+    copiarTextoSeguro(titLimpo);
+    showToast('📖 Abrindo BibliON (título copiado, caso peça login)');
+  });
+  row.appendChild(btnBiblion);
 
   row.appendChild(criarLink(
     '🛒 Amazon',
@@ -2403,13 +2403,20 @@ function preencherBlocoOndeLer(container, titulo, autor, compacto) {
 
   container.appendChild(row);
 
-  verificarMecComCache(titLimpo).then(res => {
-    if (!btnMec.isConnected || !res || !res.encontrado || !res.url) return;
-    btnMec.href = res.url;
-    btnMec.dataset.mecFound = '1';
-    btnMec.classList.add('onde-btn-mec-ok');
-    btnMec.textContent = '✅ MEC Livros';
-    btnMec.title = 'Disponível no MEC Livros: ' + (res.tituloMec || titLimpo);
+  verificarMecComCache(titLimpo, autLimpo).then(res => {
+    if (!btnMec.isConnected) return;
+    if (res && res.encontrado && res.url) {
+      btnMec.href = res.url;
+      btnMec.classList.add('onde-btn-mec-ok');
+      btnMec.textContent = '✅ MEC Livros';
+      btnMec.title = 'Disponível no MEC Livros: ' + (res.tituloMec || titLimpo);
+    } else {
+      btnMec.href = (res && res.url) ? res.url : urlBuscaMec;
+      btnMec.textContent = '🏛️ MEC Livros';
+      btnMec.title = (res && res.verificado)
+        ? 'Não encontrado automaticamente — clique para pesquisar no MEC Livros'
+        : 'Pesquisar no MEC Livros';
+    }
   });
 }
 

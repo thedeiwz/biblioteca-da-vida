@@ -133,7 +133,7 @@ function doGet(e) {
       return jsonResponse_({ ok: true, data: buscarAppleBooks_(p.q || '', p.isbn || '') });
     }
     if (action === 'verificar_mec') {
-      return jsonResponse_({ ok: true, data: verificarMecLivros_(p.titulo || '') });
+      return jsonResponse_({ ok: true, data: verificarMecLivros_(p.titulo || '', p.autor || '') });
     }
 
     return jsonResponse_({ ok: false, erro: 'Ação desconhecida: ' + action });
@@ -778,10 +778,39 @@ function extrairTokensTitulo_(str) {
     .filter(t => t && !stop[t]);
 }
 
-function verificarMecLivros_(titulo) {
+function avaliarMatchMec_(candTitle, candAuthors, alvoNorm, alvoCurtoNorm, tokensAlvo, sobrenomeAutor) {
+  const candNorm = normalizarTexto_(candTitle);
+  if (!candNorm) return 0;
+
+  let score = 0;
+  if (candNorm === alvoNorm || candNorm === alvoCurtoNorm) {
+    score = 1.0;
+  } else if (alvoCurtoNorm.length >= 4 && (candNorm.indexOf(alvoCurtoNorm) !== -1 || alvoNorm.indexOf(candNorm) !== -1)) {
+    score = 0.9;
+  } else if (tokensAlvo.length) {
+    const candTokens = extrairTokensTitulo_(candTitle);
+    let hits = 0;
+    for (let t = 0; t < tokensAlvo.length; t++) {
+      if (candTokens.indexOf(tokensAlvo[t]) !== -1) hits++;
+    }
+    score = hits / tokensAlvo.length;
+  }
+
+  if (score > 0 && sobrenomeAutor && Array.isArray(candAuthors) && candAuthors.length) {
+    const autStr = normalizarTexto_(candAuthors.join(' '));
+    if (autStr.indexOf(sobrenomeAutor) !== -1) {
+      score = Math.min(1.0, score + 0.12);
+    } else if (score < 0.95) {
+      score = score * 0.7;
+    }
+  }
+  return score;
+}
+
+function verificarMecLivros_(titulo, autor) {
   const limpo = String(titulo || '').trim();
-  const baseUrl = 'https://meclivros.mec.gov.br/';
-  if (!limpo) return { encontrado: false, url: baseUrl };
+  const urlBusca = 'https://meclivros.mec.gov.br/search?search=' + encodeURIComponent(limpo);
+  if (!limpo) return { encontrado: false, verificado: false, url: 'https://meclivros.mec.gov.br/' };
 
   const consultas = [limpo];
   const tituloCurto = limpo.split(/\s*[:\-—]\s*/)[0].trim();
@@ -792,62 +821,67 @@ function verificarMecLivros_(titulo) {
   const alvoNorm = normalizarTexto_(limpo);
   const alvoCurtoNorm = normalizarTexto_(tituloCurto || limpo);
   const tokensAlvo = extrairTokensTitulo_(tituloCurto || limpo);
+  const primeiroAutor = normalizarTexto_(String(autor || '').split(/,| e | & /i)[0]).replace(/[^a-z0-9\s]/g, '').trim();
+  const sobrenomeAutor = primeiroAutor ? primeiroAutor.split(/\s+/).pop() : '';
+
+  const reqOpts = {
+    muteHttpExceptions: true,
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      'Accept': 'application/json, text/plain, */*',
+      'Accept-Language': 'pt-BR,pt;q=0.9',
+      'Referer': 'https://meclivros.mec.gov.br/'
+    }
+  };
+
+  let verificado = false;
 
   for (let c = 0; c < consultas.length; c++) {
-    try {
-      const apiUrl = 'https://meclivros.mec.gov.br/api/backend/search/suggestions?query=' +
-        encodeURIComponent(consultas[c]) + '&limit=6';
-      const resp = UrlFetchApp.fetch(apiUrl, {
-        muteHttpExceptions: true,
-        headers: { 'Accept': 'application/json' }
-      });
-      if (resp.getResponseCode() !== 200) continue;
+    const qEnc = encodeURIComponent(consultas[c]);
+    const endpoints = [
+      { tipo: 'books', url: 'https://meclivros.mec.gov.br/api/backend/books/search?query=' + qEnc + '&page=1&limit=8' },
+      { tipo: 'suggestions', url: 'https://meclivros.mec.gov.br/api/backend/search/suggestions?query=' + qEnc + '&limit=8' }
+    ];
 
-      const json = JSON.parse(resp.getContentText() || '{}');
-      const sugestoes = Array.isArray(json.suggestions) ? json.suggestions : [];
-      const livros = sugestoes.filter(s => s && s.id && (!s.type || s.type === 'book'));
-      if (!livros.length) continue;
+    for (let e = 0; e < endpoints.length; e++) {
+      try {
+        const resp = UrlFetchApp.fetch(endpoints[e].url, reqOpts);
+        if (resp.getResponseCode() !== 200) continue;
+        verificado = true;
 
-      let melhor = null;
-      let melhorScore = 0;
+        const json = JSON.parse(resp.getContentText() || '{}');
+        const candidatos = endpoints[e].tipo === 'books'
+          ? (Array.isArray(json.books) ? json.books : []).map(b => ({ id: b.id, texto: b.title || '', autores: b.authors || [] }))
+          : (Array.isArray(json.suggestions) ? json.suggestions : [])
+              .filter(s => s && s.id && (!s.type || s.type === 'book'))
+              .map(s => ({ id: s.id, texto: s.text || s.title || '', autores: [] }));
 
-      for (let i = 0; i < livros.length; i++) {
-        const cand = livros[i];
-        const candText = String(cand.text || cand.title || '').trim();
-        const candNorm = normalizarTexto_(candText);
-        if (!candNorm) continue;
+        if (!candidatos.length) continue;
 
-        let score = 0;
-        if (candNorm === alvoNorm || candNorm === alvoCurtoNorm) {
-          score = 1.0;
-        } else if (alvoCurtoNorm.length >= 4 && (candNorm.indexOf(alvoCurtoNorm) !== -1 || alvoNorm.indexOf(candNorm) !== -1)) {
-          score = 0.9;
-        } else if (tokensAlvo.length) {
-          const candTokens = extrairTokensTitulo_(candText);
-          let hits = 0;
-          for (let t = 0; t < tokensAlvo.length; t++) {
-            if (candTokens.indexOf(tokensAlvo[t]) !== -1) hits++;
+        let melhor = null;
+        let melhorScore = 0;
+        for (let i = 0; i < candidatos.length; i++) {
+          const cand = candidatos[i];
+          const sc = avaliarMatchMec_(cand.texto, cand.autores, alvoNorm, alvoCurtoNorm, tokensAlvo, sobrenomeAutor);
+          if (sc > melhorScore) {
+            melhorScore = sc;
+            melhor = cand;
           }
-          score = hits / tokensAlvo.length;
         }
 
-        if (score > melhorScore) {
-          melhorScore = score;
-          melhor = { id: cand.id, texto: candText };
+        if (melhor && melhorScore >= 0.75) {
+          return {
+            encontrado: true,
+            verificado: true,
+            id: melhor.id,
+            tituloMec: melhor.texto,
+            url: 'https://meclivros.mec.gov.br/search/view-work?id=' + encodeURIComponent(String(melhor.id))
+          };
         }
-      }
-
-      if (melhor && melhorScore >= 0.75) {
-        return {
-          encontrado: true,
-          id: melhor.id,
-          tituloMec: melhor.texto,
-          url: 'https://meclivros.mec.gov.br/search/view-work?id=' + encodeURIComponent(String(melhor.id))
-        };
-      }
-    } catch (e) {}
+      } catch (err) {}
+    }
   }
 
-  return { encontrado: false, url: baseUrl };
+  return { encontrado: false, verificado: verificado, url: urlBusca };
 }
 
