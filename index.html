@@ -801,6 +801,78 @@
     </div>
   </div>
 
+  <!-- ================= MODAL 11: ATLAS 3D DA BIBLIOTECA ================= -->
+  <div class="modal-backdrop" id="modalAtlas" onclick="fecharSeFora(event, 'modalAtlas')">
+    <div class="modal-card wide">
+      <button type="button" class="modal-close" onclick="fecharModal('modalAtlas')">✕</button>
+      <h2 class="modal-heading">🌍 Atlas da Biblioteca</h2>
+      <div class="modal-sub" id="atlasSub">Arraste o globo para girar e toque em um país para explorar seus autores.</div>
+
+      <div class="atlas-layout">
+        <div class="atlas-globe-col">
+          <div class="atlas-globe-wrap" id="atlasGlobeWrap">
+            <canvas id="atlasCanvas" width="340" height="340" aria-label="Globo 3D interativo dos países lidos"></canvas>
+            <div class="atlas-loading" id="atlasLoading">Carregando globo 3D...</div>
+            <div class="atlas-controls">
+              <button type="button" class="atlas-ctrl-btn" onclick="zoomAtlas(1.22)" title="Aproximar">+</button>
+              <button type="button" class="atlas-ctrl-btn" onclick="zoomAtlas(0.82)" title="Afastar">−</button>
+              <button type="button" class="atlas-ctrl-btn" onclick="resetarAtlas()" title="Resetar visão">↻</button>
+            </div>
+          </div>
+          <div class="atlas-legend">
+            <span>Menos</span>
+            <span class="atlas-leg-sw" style="background:var(--line);"></span>
+            <span class="atlas-leg-sw atlas-sw-1"></span>
+            <span class="atlas-leg-sw atlas-sw-2"></span>
+            <span class="atlas-leg-sw atlas-sw-3"></span>
+            <span class="atlas-leg-sw atlas-sw-4"></span>
+            <span>Mais livros</span>
+          </div>
+        </div>
+
+        <div class="atlas-detail-col" id="atlasDetail"></div>
+      </div>
+
+      <div class="atlas-chips-section">
+        <div class="atlas-chips-title">Países explorados (toque para girar até lá)</div>
+        <div class="atlas-chips" id="atlasChips"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 12: LINHA DO TEMPO DE PUBLICAÇÃO ================= -->
+  <div class="modal-backdrop" id="modalTimeline" onclick="fecharSeFora(event, 'modalTimeline')">
+    <div class="modal-card wide">
+      <button type="button" class="modal-close" onclick="fecharModal('modalTimeline')">✕</button>
+      <h2 class="modal-heading">🕰️ Linha do Tempo de Publicação</h2>
+      <div class="modal-sub" id="tlSub">Deslize pelos anos e toque em qualquer barra para ver as obras publicadas naquele ano.</div>
+
+      <div class="tl-decades" id="tlDecades"></div>
+
+      <div class="tl-track-wrap">
+        <div class="tl-track" id="tlTrack"></div>
+      </div>
+
+      <div class="tl-panel" id="tlPanel"></div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 13: BIBLIOTECA DA VIDA ================= -->
+  <div class="modal-backdrop" id="modalBibVida" onclick="fecharSeFora(event, 'modalBibVida')">
+    <div class="modal-card">
+      <button type="button" class="modal-close" onclick="fecharModal('modalBibVida')">✕</button>
+      <h2 class="modal-heading">🏆 Biblioteca da Vida</h2>
+      <div class="modal-sub" id="bvSub">As obras inesquecíveis que ganharam lugar permanente na sua estante.</div>
+
+      <div class="bv-list" id="bvList"></div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-pill" onclick="filtrarEstantePorBibVida()">🔍 Filtrar na estante</button>
+        <button type="button" class="btn-pill btn-pill-primary" onclick="fecharModal('modalBibVida')">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>

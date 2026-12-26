@@ -149,7 +149,7 @@ window.onload = function() {
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
-      ['modalMeta','modalEditar','modalProgresso','modalStory','modalIniciar','modalSorteador','modalAvaliacao','modalConcluir','modalNovo','bookModal'].forEach(fecharModal);
+      ['modalAtlas','modalTimeline','modalBibVida','modalMeta','modalEditar','modalProgresso','modalStory','modalIniciar','modalSorteador','modalAvaliacao','modalConcluir','modalNovo','bookModal'].forEach(fecharModal);
     }
   });
 
@@ -480,22 +480,52 @@ function atualizarSearchLivro(l) {
 function renderStats(s) {
   const pct = s.totalAcervo > 0 ? Math.round((s.totalLidos / s.totalAcervo) * 100) : 0;
   const linhaTempo = (s.anoMaisAntigo && s.anoMaisRecente) ? s.anoMaisAntigo + '–' + s.anoMaisRecente : '—';
+  const qtdPaises = typeof contarPaisesReais === 'function' ? contarPaisesReais() : s.paisesUnicos;
   document.getElementById('brandSub').textContent = formatarNumero(s.totalAcervo) + ' volumes catalogados entre leituras concluídas, em andamento e fila de espera';
 
   const cards = [
     { num: formatarNumero(s.totalLidos), label: 'Livros lidos', detail: pct + '% do acervo' + (s.totalLendo ? ' • ' + s.totalLendo + ' lendo' : '') },
     { num: formatarNumero(s.totalPaginas), label: 'Páginas lidas', detail: 'em Físico & E-book' },
     { num: formatarTempoAudio(s.totalMinutosAudio), label: 'Tempo ouvido', detail: 'em Audiobooks' },
-    { num: formatarNumero(s.autoresUnicos), label: 'Autores únicos', detail: s.paisesUnicos + ' nacionalidades' },
-    { num: linhaTempo, label: 'Linha do tempo', detail: 'publicação das obras' },
-    { num: formatarNumero(s.totalBibVida), label: 'Bib. da Vida', detail: formatarNumero(s.totalPendentes) + ' na fila' }
+    {
+      num: formatarNumero(s.autoresUnicos),
+      label: 'Autores únicos',
+      detail: (qtdPaises || s.paisesUnicos) + ' países',
+      cue: '🌍 ›',
+      title: 'Explorar autores por país no Globo 3D',
+      onClick: () => abrirModalAtlas()
+    },
+    {
+      num: linhaTempo,
+      label: 'Linha do tempo',
+      detail: 'publicação das obras',
+      cue: '›',
+      title: 'Explorar obras por ano de publicação',
+      onClick: () => abrirModalTimeline()
+    },
+    {
+      num: formatarNumero(s.totalBibVida),
+      label: 'Bib. da Vida',
+      detail: formatarNumero(s.totalPendentes) + ' na fila',
+      cue: '🏆 ›',
+      title: 'Ver os livros da Biblioteca da Vida',
+      onClick: () => abrirModalBibVida()
+    }
   ];
   const grid = document.getElementById('statsGrid');
   grid.innerHTML = '';
   cards.forEach(c => {
     const div = document.createElement('div');
-    div.className = 'stat-item';
-    div.innerHTML = '<div class="stat-num">' + c.num + '</div><div class="stat-label">' + c.label + '</div><div class="stat-detail">' + c.detail + '</div>';
+    div.className = 'stat-item' + (c.onClick ? ' stat-clickable' : '');
+    const cueHtml = c.cue ? '<span class="stat-click-cue">' + c.cue + '</span>' : '';
+    div.innerHTML = '<div class="stat-num">' + c.num + '</div><div class="stat-label">' + c.label + cueHtml + '</div><div class="stat-detail">' + c.detail + '</div>';
+    if (c.onClick) {
+      div.setAttribute('role', 'button');
+      div.tabIndex = 0;
+      if (c.title) div.title = c.title;
+      div.onclick = c.onClick;
+      div.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c.onClick(); } };
+    }
     grid.appendChild(div);
   });
 }
@@ -3206,6 +3236,990 @@ async function pedirSugestaoBaristaIA() {
   }
 }
 
+/* ================= ATLAS 3D, LINHA DO TEMPO E BIBLIOTECA DA VIDA ================= */
+const PAISES_INFO = {
+  '004': { nome: 'Afeganistão', bandeira: '🇦🇫', coords: [67.7, 33.9] },
+  '012': { nome: 'Argélia', bandeira: '🇩🇿', coords: [1.7, 28.0] },
+  '024': { nome: 'Angola', bandeira: '🇦🇴', coords: [17.9, -11.2] },
+  '032': { nome: 'Argentina', bandeira: '🇦🇷', coords: [-63.6, -38.4] },
+  '036': { nome: 'Austrália', bandeira: '🇦🇺', coords: [133.8, -25.3] },
+  '040': { nome: 'Áustria', bandeira: '🇦🇹', coords: [14.6, 47.5] },
+  '048': { nome: 'Bahrein', bandeira: '🇧🇭', coords: [50.55, 26.07] },
+  '056': { nome: 'Bélgica', bandeira: '🇧🇪', coords: [4.5, 50.5] },
+  '068': { nome: 'Bolívia', bandeira: '🇧🇴', coords: [-63.6, -16.3] },
+  '076': { nome: 'Brasil', bandeira: '🇧🇷', coords: [-51.9, -14.2] },
+  '112': { nome: 'Belarus', bandeira: '🇧🇾', coords: [27.9, 53.7] },
+  '124': { nome: 'Canadá', bandeira: '🇨🇦', coords: [-106.3, 56.1] },
+  '152': { nome: 'Chile', bandeira: '🇨🇱', coords: [-71.5, -35.7] },
+  '156': { nome: 'China', bandeira: '🇨🇳', coords: [104.2, 35.8] },
+  '158': { nome: 'Taiwan', bandeira: '🇹🇼', coords: [121.0, 23.7] },
+  '170': { nome: 'Colômbia', bandeira: '🇨🇴', coords: [-74.3, 4.6] },
+  '191': { nome: 'Croácia', bandeira: '🇭🇷', coords: [15.2, 45.1] },
+  '192': { nome: 'Cuba', bandeira: '🇨🇺', coords: [-77.8, 21.5] },
+  '196': { nome: 'Chipre', bandeira: '🇨🇾', coords: [33.4, 35.1] },
+  '203': { nome: 'República Tcheca', bandeira: '🇨🇿', coords: [15.5, 49.8] },
+  '208': { nome: 'Dinamarca', bandeira: '🇩🇰', coords: [9.5, 56.3] },
+  '218': { nome: 'Equador', bandeira: '🇪🇨', coords: [-78.2, -1.8] },
+  '246': { nome: 'Finlândia', bandeira: '🇫🇮', coords: [25.7, 61.9] },
+  '250': { nome: 'França', bandeira: '🇫🇷', coords: [2.2, 46.2] },
+  '276': { nome: 'Alemanha', bandeira: '🇩🇪', coords: [10.4, 51.2] },
+  '288': { nome: 'Gana', bandeira: '🇬🇭', coords: [-1.0, 7.9] },
+  '300': { nome: 'Grécia', bandeira: '🇬🇷', coords: [21.8, 39.1] },
+  '348': { nome: 'Hungria', bandeira: '🇭🇺', coords: [19.5, 47.2] },
+  '352': { nome: 'Islândia', bandeira: '🇮🇸', coords: [-19.0, 64.9] },
+  '356': { nome: 'Índia', bandeira: '🇮🇳', coords: [78.9, 20.6] },
+  '360': { nome: 'Indonésia', bandeira: '🇮🇩', coords: [113.9, -0.8] },
+  '364': { nome: 'Irã', bandeira: '🇮🇷', coords: [53.7, 32.4] },
+  '372': { nome: 'Irlanda', bandeira: '🇮🇪', coords: [-8.2, 53.4] },
+  '376': { nome: 'Israel', bandeira: '🇮🇱', coords: [34.9, 31.4] },
+  '380': { nome: 'Itália', bandeira: '🇮🇹', coords: [12.6, 42.5] },
+  '392': { nome: 'Japão', bandeira: '🇯🇵', coords: [138.2, 36.2] },
+  '404': { nome: 'Quênia', bandeira: '🇰🇪', coords: [37.9, 0.0] },
+  '410': { nome: 'Coreia do Sul', bandeira: '🇰🇷', coords: [127.8, 35.9] },
+  '422': { nome: 'Líbano', bandeira: '🇱🇧', coords: [35.9, 33.9] },
+  '484': { nome: 'México', bandeira: '🇲🇽', coords: [-102.5, 23.6] },
+  '504': { nome: 'Marrocos', bandeira: '🇲🇦', coords: [-7.1, 31.8] },
+  '508': { nome: 'Moçambique', bandeira: '🇲🇿', coords: [35.5, -18.7] },
+  '528': { nome: 'Países Baixos', bandeira: '🇳🇱', coords: [5.3, 52.1] },
+  '554': { nome: 'Nova Zelândia', bandeira: '🇳🇿', coords: [174.9, -40.9] },
+  '566': { nome: 'Nigéria', bandeira: '🇳🇬', coords: [8.7, 9.1] },
+  '578': { nome: 'Noruega', bandeira: '🇳🇴', coords: [8.5, 60.5] },
+  '586': { nome: 'Paquistão', bandeira: '🇵🇰', coords: [69.3, 30.4] },
+  '600': { nome: 'Paraguai', bandeira: '🇵🇾', coords: [-58.4, -23.4] },
+  '604': { nome: 'Peru', bandeira: '🇵🇪', coords: [-75.0, -9.2] },
+  '608': { nome: 'Filipinas', bandeira: '🇵🇭', coords: [121.8, 12.9] },
+  '616': { nome: 'Polônia', bandeira: '🇵🇱', coords: [19.1, 51.9] },
+  '620': { nome: 'Portugal', bandeira: '🇵🇹', coords: [-8.2, 39.4] },
+  '642': { nome: 'Romênia', bandeira: '🇷🇴', coords: [24.9, 45.9] },
+  '643': { nome: 'Rússia', bandeira: '🇷🇺', coords: [95.0, 61.5] },
+  '688': { nome: 'Sérvia', bandeira: '🇷🇸', coords: [21.0, 44.0] },
+  '704': { nome: 'Vietnã', bandeira: '🇻🇳', coords: [108.3, 14.1] },
+  '710': { nome: 'África do Sul', bandeira: '🇿🇦', coords: [22.9, -30.6] },
+  '724': { nome: 'Espanha', bandeira: '🇪🇸', coords: [-3.7, 40.4] },
+  '752': { nome: 'Suécia', bandeira: '🇸🇪', coords: [18.6, 60.1] },
+  '756': { nome: 'Suíça', bandeira: '🇨🇭', coords: [8.2, 46.8] },
+  '792': { nome: 'Turquia', bandeira: '🇹🇷', coords: [35.2, 38.9] },
+  '804': { nome: 'Ucrânia', bandeira: '🇺🇦', coords: [31.2, 48.4] },
+  '818': { nome: 'Egito', bandeira: '🇪🇬', coords: [30.8, 26.8] },
+  '826': { nome: 'Reino Unido', bandeira: '🇬🇧', coords: [-2.5, 54.0] },
+  '840': { nome: 'Estados Unidos', bandeira: '🇺🇸', coords: [-98.6, 39.8] },
+  '858': { nome: 'Uruguai', bandeira: '🇺🇾', coords: [-55.8, -32.5] },
+  '862': { nome: 'Venezuela', bandeira: '🇻🇪', coords: [-66.6, 6.4] }
+};
+
+const NACIONALIDADE_PARA_ISO = {
+  'afegao': '004', 'afega': '004', 'afeganistao': '004',
+  'argelino': '012', 'argelina': '012', 'argelia': '012',
+  'angolano': '024', 'angolana': '024', 'angola': '024',
+  'argentino': '032', 'argentina': '032',
+  'australiano': '036', 'australiana': '036', 'australia': '036',
+  'austriaco': '040', 'austriaca': '040', 'austria': '040',
+  'bahreinita': '048', 'bareinita': '048', 'bahrein': '048',
+  'belga': '056', 'belgica': '056',
+  'boliviano': '068', 'boliviana': '068', 'bolivia': '068',
+  'brasileiro': '076', 'brasileira': '076', 'brasil': '076',
+  'bielorrusso': '112', 'bielorrussa': '112', 'bielorusso': '112', 'belarusso': '112', 'belarussa': '112', 'belarus': '112',
+  'canadense': '124', 'canada': '124',
+  'chileno': '152', 'chilena': '152', 'chile': '152',
+  'chines': '156', 'chinesa': '156', 'china': '156',
+  'taiwanes': '158', 'taiwanesa': '158', 'taiwan': '158',
+  'colombiano': '170', 'colombiana': '170', 'colombia': '170',
+  'croata': '191', 'croacia': '191',
+  'cubano': '192', 'cubana': '192', 'cuba': '192',
+  'cipriota': '196', 'chipre': '196',
+  'tcheco': '203', 'tcheca': '203', 'checo': '203', 'checa': '203', 'austro-hungaro': '203', 'austro-hungara': '203',
+  'dinamarques': '208', 'dinamarquesa': '208', 'dinamarca': '208',
+  'equatoriano': '218', 'equatoriana': '218', 'equador': '218',
+  'finlandes': '246', 'finlandesa': '246', 'finlandia': '246',
+  'frances': '250', 'francesa': '250', 'franca': '250',
+  'alemao': '276', 'alema': '276', 'alemanha': '276',
+  'ganes': '288', 'ganesa': '288', 'gana': '288',
+  'grego': '300', 'grega': '300', 'grecia': '300',
+  'hungaro': '348', 'hungara': '348', 'hungria': '348',
+  'islandes': '352', 'islandesa': '352', 'islandia': '352',
+  'indiano': '356', 'indiana': '356', 'india': '356',
+  'indonesio': '360', 'indonesia': '360',
+  'iraniano': '364', 'iraniana': '364', 'persa': '364', 'ira': '364',
+  'irlandes': '372', 'irlandesa': '372', 'irlanda': '372',
+  'israelense': '376', 'israelita': '376', 'israel': '376',
+  'italiano': '380', 'italiana': '380', 'italia': '380', 'florentino': '380', 'florentina': '380', 'romano': '380', 'romana': '380',
+  'japones': '392', 'japonesa': '392', 'japao': '392',
+  'queniano': '404', 'queniana': '404', 'quenia': '404',
+  'sul-coreano': '410', 'sul-coreana': '410', 'coreano': '410', 'coreana': '410', 'coreia do sul': '410',
+  'libanes': '422', 'libanesa': '422', 'libano': '422',
+  'mexicano': '484', 'mexicana': '484', 'mexico': '484',
+  'marroquino': '504', 'marroquina': '504', 'marrocos': '504',
+  'mocambicano': '508', 'mocambicana': '508', 'mocambique': '508',
+  'neerlandes': '528', 'neerlandesa': '528', 'holandes': '528', 'holandesa': '528', 'paises baixos': '528', 'holanda': '528',
+  'neozelandes': '554', 'neozelandesa': '554', 'nova zelandia': '554',
+  'nigeriano': '566', 'nigeriana': '566', 'nigeria': '566',
+  'noruegues': '578', 'norueguesa': '578', 'noruega': '578',
+  'paquistanes': '586', 'paquistanesa': '586', 'paquistao': '586',
+  'paraguaio': '600', 'paraguaia': '600', 'paraguai': '600',
+  'peruano': '604', 'peruana': '604', 'peru': '604',
+  'filipino': '608', 'filipina': '608', 'filipinas': '608',
+  'polones': '616', 'polonesa': '616', 'polaco': '616', 'polaca': '616', 'polonia': '616',
+  'portugues': '620', 'portuguesa': '620', 'portugal': '620',
+  'romeno': '642', 'romena': '642', 'romenia': '642',
+  'russo': '643', 'russa': '643', 'russia': '643', 'sovietico': '643', 'sovietica': '643',
+  'servio': '688', 'servia': '688',
+  'vietnamita': '704', 'vietna': '704',
+  'sul-africano': '710', 'sul-africana': '710', 'africa do sul': '710',
+  'espanhol': '724', 'espanhola': '724', 'espanha': '724', 'catalao': '724', 'catala': '724',
+  'sueco': '752', 'sueca': '752', 'suecia': '752',
+  'suico': '756', 'suica': '756',
+  'turco': '792', 'turca': '792', 'turquia': '792',
+  'ucraniano': '804', 'ucraniana': '804', 'ucrania': '804',
+  'egipcio': '818', 'egipcia': '818', 'egito': '818',
+  'britanico': '826', 'britanica': '826', 'ingles': '826', 'inglesa': '826', 'escoces': '826', 'escocesa': '826', 'gales': '826', 'galesa': '826', 'norte-irlandes': '826', 'norte-irlandesa': '826', 'reino unido': '826',
+  'estadunidense': '840', 'estadounidense': '840', 'americano': '840', 'americana': '840', 'norte-americano': '840', 'norte-americana': '840', 'estados unidos': '840',
+  'uruguaio': '858', 'uruguaia': '858', 'uruguai': '858',
+  'venezuelano': '862', 'venezuelana': '862', 'venezuela': '862'
+};
+
+const PREFIXO_COMPOSTO_ISO = {
+  'sino': '156', 'nipo': '392', 'irano': '364', 'franco': '250', 'ucrano': '804',
+  'luso': '620', 'hispano': '724', 'italo': '380', 'teuto': '276', 'germano': '276',
+  'anglo': '826', 'russo': '643', 'indo': '356', 'americo': '840', 'brasilo': '076',
+  'greco': '300', 'polono': '616', 'tcheco': '203', 'coreo': '410', 'libano': '422',
+  'turco': '792', 'egipcio': '818', 'austro': '040', 'belgo': '056', 'sueco': '752'
+};
+
+const OBSERVACAO_REGIONAL = new Set([
+  'escoces', 'escocesa', 'florentino', 'florentina', 'austro-hungaro', 'austro-hungara',
+  'gales', 'galesa', 'catalao', 'catala', 'romano', 'romana'
+]);
+
+const MICRO_PAISES_PIN = new Set(['048', '196', '376', '056', '422']);
+
+function resolverPaisAutor(nacBruta) {
+  const original = String(nacBruta || '').trim();
+  if (!original || original === '?' || original === '-') return null;
+  const norm = normalizar(original);
+  if (!norm || norm === '?' || norm.includes('carece de dados') || norm === 'desconhecido' || norm === 'desconhecida' || norm === 'n/a') {
+    return null;
+  }
+
+  let iso = NACIONALIDADE_PARA_ISO[norm] || null;
+  let observacao = OBSERVACAO_REGIONAL.has(norm) ? original : '';
+
+  if (!iso && /[-/]/.test(norm)) {
+    const partes = norm.split(/[-/]/).map(p => p.trim()).filter(Boolean);
+    const p0 = partes[0] || '';
+    const p1 = partes[1] || '';
+    iso = PREFIXO_COMPOSTO_ISO[p0] || NACIONALIDADE_PARA_ISO[p0] || NACIONALIDADE_PARA_ISO[p1] || null;
+    if (iso) observacao = original;
+  }
+
+  if (!iso) return null;
+  const info = PAISES_INFO[iso];
+  if (!info) return null;
+  return { iso, nome: info.nome, bandeira: info.bandeira, coords: info.coords, observacao };
+}
+
+function chaveOrdemLeitura(l) {
+  const iso = brParaIso(l.termino);
+  if (iso) return iso + '-' + String(l.linha || 0).padStart(5, '0');
+  const abaAno = /^\d{4}$/.test(String(l.aba || '')) ? String(l.aba) : '0000';
+  return abaAno + '-00-00-' + String(l.linha || 0).padStart(5, '0');
+}
+
+function construirIndiceAtlas() {
+  const porPais = {};
+  const livros = (dadosGlobais && dadosGlobais.livros) ? dadosGlobais.livros : [];
+  livros.forEach(l => {
+    if (l.status !== 'lido') return;
+    const res = resolverPaisAutor(l.nacionalidade);
+    if (!res) return;
+    if (!porPais[res.iso]) {
+      porPais[res.iso] = {
+        iso: res.iso, nome: res.nome, bandeira: res.bandeira, coords: res.coords,
+        totalLivros: 0, autoresMap: {}
+      };
+    }
+    const pais = porPais[res.iso];
+    pais.totalLivros++;
+    const nomeAutor = String(l.autor || 'Autor desconhecido').trim() || 'Autor desconhecido';
+    const keyAutor = normalizar(nomeAutor);
+    if (!pais.autoresMap[keyAutor]) {
+      pais.autoresMap[keyAutor] = { nome: nomeAutor, observacao: res.observacao || '', livros: [] };
+    } else if (res.observacao && !pais.autoresMap[keyAutor].observacao) {
+      pais.autoresMap[keyAutor].observacao = res.observacao;
+    }
+    pais.autoresMap[keyAutor].livros.push(l);
+  });
+
+  let maxLivros = 1;
+  const listaPaises = Object.values(porPais).map(p => {
+    const autores = Object.values(p.autoresMap).map(a => {
+      a.livros.sort((x, y) => chaveOrdemLeitura(y).localeCompare(chaveOrdemLeitura(x)));
+      return a;
+    }).sort((a, b) => {
+      if (b.livros.length !== a.livros.length) return b.livros.length - a.livros.length;
+      const cmpData = chaveOrdemLeitura(b.livros[0]).localeCompare(chaveOrdemLeitura(a.livros[0]));
+      if (cmpData !== 0) return cmpData;
+      return a.nome.localeCompare(b.nome, 'pt-BR');
+    });
+    if (p.totalLivros > maxLivros) maxLivros = p.totalLivros;
+    return {
+      iso: p.iso, nome: p.nome, bandeira: p.bandeira, coords: p.coords,
+      totalLivros: p.totalLivros, autores
+    };
+  }).sort((a, b) => b.totalLivros - a.totalLivros || a.nome.localeCompare(b.nome, 'pt-BR'));
+
+  const mapa = {};
+  listaPaises.forEach(p => { mapa[p.iso] = p; });
+  return { porPais: mapa, listaPaises, maxLivros };
+}
+
+function contarPaisesReais() {
+  if (!dadosGlobais || !dadosGlobais.livros) return 0;
+  const set = new Set();
+  dadosGlobais.livros.forEach(l => {
+    if (l.status !== 'lido') return;
+    const res = resolverPaisAutor(l.nacionalidade);
+    if (res) set.add(res.iso);
+  });
+  return set.size;
+}
+
+/* --- GLOBO 3D (D3-GEO ORTHOGRAPHIC + TOPOJSON LAZY-LOAD) --- */
+let atlasIndice = null;
+let atlasGeoFeatures = null;
+let atlasIsoNoMapa = new Set();
+let atlasLoadingPromise = null;
+let atlasCanvasIniciado = false;
+let atlasRotacao = [45, -10];
+let atlasZoom = 1;
+let atlasPaisSelecionado = null;
+let atlasAnimFrame = null;
+let atlasPinsTela = [];
+
+function carregarScriptDinamico(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector('script[src="' + src + '"]')) { resolve(); return; }
+    const s = document.createElement('script');
+    s.src = src;
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('Falha ao carregar ' + src));
+    document.head.appendChild(s);
+  });
+}
+
+async function carregarRecursosAtlas() {
+  if (atlasGeoFeatures) return atlasGeoFeatures;
+  if (atlasLoadingPromise) return atlasLoadingPromise;
+
+  atlasLoadingPromise = (async () => {
+    if (typeof d3 === 'undefined' || !d3.geoOrthographic) {
+      await carregarScriptDinamico('https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js');
+    }
+    if (typeof topojson === 'undefined' || !topojson.feature) {
+      await carregarScriptDinamico('https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js');
+    }
+    const resp = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+    if (!resp.ok) throw new Error('Mapa mundial indisponível');
+    const topo = await resp.json();
+    const geo = topojson.feature(topo, topo.objects.countries);
+    atlasGeoFeatures = geo.features.map(f => ({
+      ...f,
+      _iso: String(f.id || '').padStart(3, '0')
+    }));
+    atlasIsoNoMapa = new Set(atlasGeoFeatures.map(f => f._iso));
+    return atlasGeoFeatures;
+  })();
+
+  try {
+    return await atlasLoadingPromise;
+  } catch (err) {
+    atlasLoadingPromise = null;
+    throw err;
+  }
+}
+
+function corCalorAtlas(qtd, escuro) {
+  if (!qtd) return escuro ? '#302a26' : '#e9e2d7';
+  if (escuro) {
+    if (qtd === 1) return '#8c5e50';
+    if (qtd <= 4) return '#b36a56';
+    if (qtd <= 14) return '#cf7e66';
+    return '#e5a189';
+  }
+  if (qtd === 1) return '#e3b7a6';
+  if (qtd <= 4) return '#cf8a73';
+  if (qtd <= 14) return '#b85d4b';
+  return '#7d3832';
+}
+
+function getProjecaoAtlas(w, h) {
+  const raio = (Math.min(w, h) * 0.455) * atlasZoom;
+  return d3.geoOrthographic()
+    .scale(raio)
+    .translate([w / 2, h / 2])
+    .rotate([atlasRotacao[0], atlasRotacao[1], 0])
+    .clipAngle(90);
+}
+
+function desenharGloboAtlas() {
+  const canvas = document.getElementById('atlasCanvas');
+  if (!canvas || !atlasGeoFeatures || typeof d3 === 'undefined' || !d3.geoOrthographic) return;
+
+  const wrap = document.getElementById('atlasGlobeWrap');
+  const cssSize = Math.max(220, Math.min(340, (wrap && wrap.clientWidth) ? wrap.clientWidth : 340));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (canvas.width !== Math.round(cssSize * dpr) || canvas.height !== Math.round(cssSize * dpr)) {
+    canvas.width = Math.round(cssSize * dpr);
+    canvas.height = Math.round(cssSize * dpr);
+  }
+
+  const ctx = canvas.getContext('2d');
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, cssSize, cssSize);
+
+  const escuro = document.documentElement.getAttribute('data-theme') === 'dark';
+  const proj = getProjecaoAtlas(cssSize, cssSize);
+  const path = d3.geoPath(proj, ctx);
+  const cx = cssSize / 2, cy = cssSize / 2, raio = proj.scale();
+
+  // Sombra suave sob a esfera
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy + 4, raio, 0, Math.PI * 2);
+  ctx.shadowColor = escuro ? 'rgba(0,0,0,0.55)' : 'rgba(36,31,27,0.16)';
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = escuro ? '#182128' : '#d5e2e8';
+  ctx.fill();
+  ctx.restore();
+
+  // Oceano com iluminação 3D
+  const oceanGrad = ctx.createRadialGradient(cx - raio * 0.32, cy - raio * 0.32, raio * 0.08, cx, cy, raio);
+  if (escuro) {
+    oceanGrad.addColorStop(0, '#2a3843');
+    oceanGrad.addColorStop(0.65, '#1b252d');
+    oceanGrad.addColorStop(1, '#10161c');
+  } else {
+    oceanGrad.addColorStop(0, '#eef4f6');
+    oceanGrad.addColorStop(0.65, '#d7e3e8');
+    oceanGrad.addColorStop(1, '#b8cbd4');
+  }
+  ctx.beginPath();
+  path({ type: 'Sphere' });
+  ctx.fillStyle = oceanGrad;
+  ctx.fill();
+
+  // Grade geográfica discreta
+  ctx.beginPath();
+  path(d3.geoGraticule10());
+  ctx.strokeStyle = escuro ? 'rgba(255,255,255,0.05)' : 'rgba(36,31,27,0.06)';
+  ctx.lineWidth = 0.6;
+  ctx.stroke();
+
+  // Países
+  const mapaPaises = (atlasIndice && atlasIndice.porPais) ? atlasIndice.porPais : {};
+  let featureSelecionada = null;
+  atlasGeoFeatures.forEach(f => {
+    const info = mapaPaises[f._iso];
+    const qtd = info ? info.totalLivros : 0;
+    ctx.beginPath();
+    path(f);
+    ctx.fillStyle = corCalorAtlas(qtd, escuro);
+    ctx.fill();
+    ctx.strokeStyle = escuro ? 'rgba(22,19,17,0.72)' : 'rgba(253,250,245,0.85)';
+    ctx.lineWidth = 0.55;
+    ctx.stroke();
+    if (f._iso === atlasPaisSelecionado) featureSelecionada = f;
+  });
+
+  // Destaque dourado no país selecionado
+  if (featureSelecionada) {
+    ctx.beginPath();
+    path(featureSelecionada);
+    ctx.strokeStyle = escuro ? '#f0c05a' : '#c9962b';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+  }
+
+  // Pins para microestados ou países ausentes da malha 110m (ex: Bahrein, Chipre, Israel)
+  atlasPinsTela = [];
+  const centroGeo = [-atlasRotacao[0], -atlasRotacao[1]];
+  Object.values(mapaPaises).forEach(p => {
+    const precisaPin = !atlasIsoNoMapa.has(p.iso) || MICRO_PAISES_PIN.has(p.iso);
+    if (!precisaPin || !p.coords) return;
+    if (d3.geoDistance(p.coords, centroGeo) >= Math.PI / 2 - 0.05) return;
+    const pt = proj(p.coords);
+    if (!pt) return;
+    const ativo = p.iso === atlasPaisSelecionado;
+    atlasPinsTela.push({ iso: p.iso, x: pt[0], y: pt[1] });
+    ctx.beginPath();
+    ctx.arc(pt[0], pt[1], ativo ? 5.8 : 4.2, 0, Math.PI * 2);
+    ctx.fillStyle = ativo ? (escuro ? '#f0c05a' : '#c9962b') : (escuro ? '#e5a189' : '#b85d4b');
+    ctx.fill();
+    ctx.strokeStyle = escuro ? '#161311' : '#fdfaf5';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  });
+
+  // Borda externa atmosférica da esfera
+  ctx.beginPath();
+  path({ type: 'Sphere' });
+  ctx.strokeStyle = escuro ? 'rgba(212,130,108,0.28)' : 'rgba(125,56,50,0.22)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function inicializarCanvasAtlas() {
+  if (atlasCanvasIniciado) return;
+  const canvas = document.getElementById('atlasCanvas');
+  if (!canvas) return;
+  atlasCanvasIniciado = true;
+
+  let arrastando = false;
+  let moveu = false;
+  let inicioX = 0, inicioY = 0, ultX = 0, ultY = 0;
+
+  canvas.addEventListener('pointerdown', e => {
+    if (!atlasGeoFeatures) return;
+    if (atlasAnimFrame) { cancelAnimationFrame(atlasAnimFrame); atlasAnimFrame = null; }
+    arrastando = true;
+    moveu = false;
+    inicioX = ultX = e.clientX;
+    inicioY = ultY = e.clientY;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    if (!arrastando) return;
+    const dx = e.clientX - ultX;
+    const dy = e.clientY - ultY;
+    if (Math.hypot(e.clientX - inicioX, e.clientY - inicioY) > 5) moveu = true;
+    ultX = e.clientX;
+    ultY = e.clientY;
+    const sens = 0.42 / Math.max(0.8, atlasZoom);
+    atlasRotacao[0] = (atlasRotacao[0] + dx * sens) % 360;
+    atlasRotacao[1] = Math.max(-65, Math.min(65, atlasRotacao[1] - dy * sens));
+    desenharGloboAtlas();
+  });
+
+  const finalizarPonteiro = e => {
+    if (!arrastando) return;
+    arrastando = false;
+    try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
+    if (!moveu) tratarCliqueNoGlobo(e);
+  };
+
+  canvas.addEventListener('pointerup', finalizarPonteiro);
+  canvas.addEventListener('pointercancel', () => { arrastando = false; });
+}
+
+function tratarCliqueNoGlobo(e) {
+  const canvas = document.getElementById('atlasCanvas');
+  if (!canvas || !atlasGeoFeatures || typeof d3 === 'undefined') return;
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+
+  // 1) Prioriza pins de microestados
+  for (let i = 0; i < atlasPinsTela.length; i++) {
+    const pin = atlasPinsTela[i];
+    if (Math.hypot(x - pin.x, y - pin.y) <= 13) {
+      selecionarPaisAtlas(pin.iso, false);
+      return;
+    }
+  }
+
+  // 2) Hit-test polígono na projeção ortográfica
+  const proj = getProjecaoAtlas(rect.width, rect.height);
+  const coords = proj.invert([x, y]);
+  if (!coords || !isFinite(coords[0]) || !isFinite(coords[1])) return;
+  const centroGeo = [-atlasRotacao[0], -atlasRotacao[1]];
+  if (d3.geoDistance(coords, centroGeo) > Math.PI / 2) return;
+
+  const atingido = atlasGeoFeatures.find(f => d3.geoContains(f, coords));
+  if (!atingido) return;
+  if (atlasIndice && atlasIndice.porPais[atingido._iso]) {
+    selecionarPaisAtlas(atingido._iso, false);
+  } else {
+    showToast('Ainda não há livros lidos deste país no seu acervo.');
+  }
+}
+
+function girarAtlasPara(coords) {
+  if (!coords) return;
+  if (atlasAnimFrame) { cancelAnimationFrame(atlasAnimFrame); atlasAnimFrame = null; }
+  const alvoLon = -coords[0];
+  const alvoLat = Math.max(-55, Math.min(55, -coords[1]));
+  const iniLon = atlasRotacao[0];
+  const iniLat = atlasRotacao[1];
+  let dLon = ((alvoLon - iniLon + 540) % 360) - 180;
+  const dLat = alvoLat - iniLat;
+  const inicio = performance.now();
+  const duracao = 440;
+
+  function passo(agora) {
+    const t = Math.min(1, (agora - inicio) / duracao);
+    const ease = 1 - Math.pow(1 - t, 3);
+    atlasRotacao = [iniLon + dLon * ease, iniLat + dLat * ease];
+    desenharGloboAtlas();
+    if (t < 1) {
+      atlasAnimFrame = requestAnimationFrame(passo);
+    } else {
+      atlasAnimFrame = null;
+    }
+  }
+  atlasAnimFrame = requestAnimationFrame(passo);
+}
+
+function zoomAtlas(fator) {
+  atlasZoom = Math.max(0.85, Math.min(2.6, atlasZoom * fator));
+  desenharGloboAtlas();
+}
+
+function resetarAtlas() {
+  atlasZoom = 1;
+  const alvo = (atlasPaisSelecionado && atlasIndice && atlasIndice.porPais[atlasPaisSelecionado])
+    ? atlasIndice.porPais[atlasPaisSelecionado].coords
+    : [-45, 10];
+  girarAtlasPara(alvo);
+}
+
+async function abrirModalAtlas() {
+  if (!dadosGlobais) return;
+  atlasIndice = construirIndiceAtlas();
+  const totalPaises = atlasIndice.listaPaises.length;
+  const totalLivros = atlasIndice.listaPaises.reduce((s, p) => s + p.totalLivros, 0);
+  document.getElementById('atlasSub').textContent =
+    totalPaises + ' países representados em ' + formatarNumero(totalLivros) + ' leituras concluídas — arraste o globo ou escolha um país abaixo.';
+
+  renderChipsAtlas();
+  abrirModal('modalAtlas');
+  inicializarCanvasAtlas();
+
+  if (!atlasPaisSelecionado || !atlasIndice.porPais[atlasPaisSelecionado]) {
+    atlasPaisSelecionado = atlasIndice.listaPaises.length ? atlasIndice.listaPaises[0].iso : null;
+  }
+  if (atlasPaisSelecionado) {
+    renderPainelPaisAtlas(atlasPaisSelecionado, false);
+    atualizarChipAtivoAtlas();
+  } else {
+    document.getElementById('atlasDetail').innerHTML = '<div class="meta-empty">Nenhum livro concluído com nacionalidade mapeada ainda.</div>';
+  }
+
+  const loadingEl = document.getElementById('atlasLoading');
+  if (!atlasGeoFeatures) {
+    loadingEl.textContent = 'Carregando globo 3D...';
+    loadingEl.classList.add('open');
+    try {
+      await carregarRecursosAtlas();
+      loadingEl.classList.remove('open');
+      if (atlasPaisSelecionado && atlasIndice.porPais[atlasPaisSelecionado]) {
+        const c = atlasIndice.porPais[atlasPaisSelecionado].coords;
+        atlasRotacao = [-c[0], Math.max(-55, Math.min(55, -c[1]))];
+      }
+      desenharGloboAtlas();
+    } catch (err) {
+      loadingEl.textContent = 'Globo 3D offline — use os países abaixo para explorar.';
+      loadingEl.classList.add('open');
+    }
+  } else {
+    loadingEl.classList.remove('open');
+    desenharGloboAtlas();
+  }
+}
+
+function renderChipsAtlas() {
+  const box = document.getElementById('atlasChips');
+  box.innerHTML = '';
+  if (!atlasIndice || !atlasIndice.listaPaises.length) return;
+  atlasIndice.listaPaises.forEach(p => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'atlas-chip' + (p.iso === atlasPaisSelecionado ? ' active' : '');
+    btn.setAttribute('data-iso', p.iso);
+    btn.innerHTML = '<span>' + p.bandeira + '</span><span>' + escapeHtml(p.nome) + '</span><span class="atlas-chip-cnt">' + p.totalLivros + '</span>';
+    btn.onclick = () => selecionarPaisAtlas(p.iso, true);
+    box.appendChild(btn);
+  });
+}
+
+function atualizarChipAtivoAtlas() {
+  document.querySelectorAll('#atlasChips .atlas-chip').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-iso') === atlasPaisSelecionado);
+  });
+}
+
+function selecionarPaisAtlas(iso, girar) {
+  if (!atlasIndice || !atlasIndice.porPais[iso]) return;
+  atlasPaisSelecionado = iso;
+  atualizarChipAtivoAtlas();
+  renderPainelPaisAtlas(iso, false);
+  if (girar && atlasGeoFeatures) {
+    girarAtlasPara(atlasIndice.porPais[iso].coords);
+  } else if (atlasGeoFeatures) {
+    desenharGloboAtlas();
+  }
+}
+
+function renderPainelPaisAtlas(iso, mostrarTodos) {
+  const box = document.getElementById('atlasDetail');
+  const pais = atlasIndice && atlasIndice.porPais[iso];
+  if (!pais) {
+    box.innerHTML = '<div class="meta-empty">Toque em um país colorido no globo ou na lista abaixo.</div>';
+    return;
+  }
+
+  const totalAut = pais.autores.length;
+  const visiveis = mostrarTodos ? pais.autores : pais.autores.slice(0, 5);
+  box.innerHTML =
+    '<div class="atlas-country-head">' +
+      '<div>' +
+        '<div class="atlas-country-name">' + pais.bandeira + ' ' + escapeHtml(pais.nome) + '</div>' +
+        '<div class="atlas-country-sub">' + pais.totalLivros + (pais.totalLivros === 1 ? ' livro lido' : ' livros lidos') + ' • ' + totalAut + (totalAut === 1 ? ' autor' : ' autores') + '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="atlas-author-list" id="atlasAuthorList"></div>';
+
+  const listEl = document.getElementById('atlasAuthorList');
+  visiveis.forEach(a => {
+    const item = document.createElement('div');
+    item.className = 'atlas-author-item';
+    item.onclick = () => renderPainelAutorAtlas(iso, a);
+
+    const maisRecente = a.livros[0];
+    const extra = a.livros.length > 1 ? (' e +' + (a.livros.length - 1)) : '';
+    const noteHtml = a.observacao ? '<span class="atlas-author-note">(' + escapeHtml(a.observacao) + ')</span>' : '';
+
+    item.innerHTML =
+      '<div style="min-width:0;">' +
+        '<div class="atlas-author-name">' + escapeHtml(a.nome) + noteHtml + '</div>' +
+        '<div class="atlas-author-latest">' + escapeHtml(maisRecente ? maisRecente.titulo : '') + extra + '</div>' +
+      '</div>' +
+      '<span class="atlas-author-arrow">›</span>';
+    listEl.appendChild(item);
+  });
+
+  if (totalAut > 5) {
+    const btnMais = document.createElement('button');
+    btnMais.type = 'button';
+    btnMais.className = 'btn-pill atlas-more-btn';
+    btnMais.textContent = mostrarTodos ? 'Mostrar apenas os 5 principais' : ('Ver todos os ' + totalAut + ' autores');
+    btnMais.onclick = () => renderPainelPaisAtlas(iso, !mostrarTodos);
+    box.appendChild(btnMais);
+  }
+}
+
+function renderPainelAutorAtlas(iso, autorObj) {
+  const box = document.getElementById('atlasDetail');
+  const pais = atlasIndice && atlasIndice.porPais[iso];
+  if (!pais || !autorObj) return;
+
+  box.innerHTML = '';
+
+  const btnVoltar = document.createElement('button');
+  btnVoltar.type = 'button';
+  btnVoltar.className = 'btn-pill';
+  btnVoltar.style.cssText = 'padding:5px 11px; font-size:12px; margin-bottom:10px;';
+  btnVoltar.textContent = '← Voltar para ' + pais.bandeira + ' ' + pais.nome;
+  btnVoltar.onclick = () => renderPainelPaisAtlas(iso, false);
+  box.appendChild(btnVoltar);
+
+  const head = document.createElement('div');
+  head.className = 'atlas-country-head';
+  const noteHtml = autorObj.observacao ? ' <span class="atlas-author-note">(' + escapeHtml(autorObj.observacao) + ')</span>' : '';
+  head.innerHTML =
+    '<div>' +
+      '<div class="atlas-country-name">' + escapeHtml(autorObj.nome) + noteHtml + '</div>' +
+      '<div class="atlas-country-sub">' + autorObj.livros.length + (autorObj.livros.length === 1 ? ' obra lida' : ' obras lidas') + '</div>' +
+    '</div>';
+  box.appendChild(head);
+
+  const listEl = document.createElement('div');
+  listEl.className = 'meta-book-list';
+  autorObj.livros.forEach(l => {
+    const row = document.createElement('div');
+    row.className = 'meta-book-item';
+    row.onclick = () => { fecharModal('modalAtlas'); abrirModalLivro(l); };
+
+    const quando = l.termino ? ('Lido em ' + l.termino) : (l.aba ? ('Lido em ' + l.aba) : 'Concluído');
+    const extras = [quando];
+    if (l.anoPublicacao >= 1000) extras.push('Pub. ' + l.anoPublicacao);
+    if (l.formato) extras.push(l.formato);
+
+    const left = document.createElement('div');
+    left.style.minWidth = '0';
+    left.innerHTML =
+      '<div class="meta-book-title">' + (l.bibVida ? '🏆 ' : '') + escapeHtml(l.titulo) + '</div>' +
+      '<div class="meta-book-meta">' + escapeHtml(extras.join(' • ')) + '</div>';
+    row.appendChild(left);
+
+    const right = document.createElement('span');
+    if (l.nota >= 1 && l.nota <= 5) {
+      right.className = 'cat-stars';
+      right.textContent = '★'.repeat(l.nota);
+    } else {
+      right.className = 'tag';
+      right.textContent = '✓';
+    }
+    row.appendChild(right);
+    listEl.appendChild(row);
+  });
+  box.appendChild(listEl);
+}
+
+/* --- LINHA DO TEMPO DE PUBLICAÇÃO --- */
+let timelinePorAno = {};
+let timelineAnosOrd = [];
+let timelineAnoAtual = null;
+
+function abrirModalTimeline() {
+  if (!dadosGlobais) return;
+  timelinePorAno = {};
+  let totalComAno = 0;
+  (dadosGlobais.livros || []).forEach(l => {
+    const ano = Number(l.anoPublicacao);
+    if (!ano || ano < 1000 || ano > 2100) return;
+    if (!timelinePorAno[ano]) timelinePorAno[ano] = [];
+    timelinePorAno[ano].push(l);
+    totalComAno++;
+  });
+
+  timelineAnosOrd = Object.keys(timelinePorAno).map(Number).sort((a, b) => a - b);
+  if (!timelineAnosOrd.length) {
+    document.getElementById('tlSub').textContent = 'Nenhuma obra com ano de publicação cadastrado.';
+    document.getElementById('tlDecades').innerHTML = '';
+    document.getElementById('tlTrack').innerHTML = '';
+    document.getElementById('tlPanel').innerHTML = '<div class="meta-empty">Cadastre o ano de publicação nos seus livros para explorar a linha do tempo.</div>';
+    abrirModal('modalTimeline');
+    return;
+  }
+
+  let picoAno = timelineAnosOrd[0], picoQtd = 0;
+  timelineAnosOrd.forEach(a => {
+    timelinePorAno[a].sort((x, y) => {
+      const ordStatus = s => s === 'lido' ? 0 : (s === 'lendo' ? 1 : 2);
+      if (ordStatus(x.status) !== ordStatus(y.status)) return ordStatus(x.status) - ordStatus(y.status);
+      return (x.titulo || '').localeCompare(y.titulo || '', 'pt-BR');
+    });
+    if (timelinePorAno[a].length > picoQtd) { picoQtd = timelinePorAno[a].length; picoAno = a; }
+  });
+
+  document.getElementById('tlSub').textContent =
+    formatarNumero(totalComAno) + ' obras distribuídas em ' + timelineAnosOrd.length + ' anos (' +
+    timelineAnosOrd[0] + '–' + timelineAnosOrd[timelineAnosOrd.length - 1] + ') • Pico em ' + picoAno + ' (' + picoQtd + ' obras)';
+
+  renderTimelineDecadas(timelineAnosOrd);
+
+  const track = document.getElementById('tlTrack');
+  track.innerHTML = '';
+  timelineAnosOrd.forEach(ano => {
+    const qtd = timelinePorAno[ano].length;
+    const altPct = Math.max(12, Math.round((qtd / picoQtd) * 100));
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tl-node';
+    btn.setAttribute('data-ano', String(ano));
+    btn.title = ano + ': ' + qtd + (qtd === 1 ? ' obra' : ' obras');
+    btn.innerHTML =
+      '<span class="tl-bar-cnt">' + qtd + '</span>' +
+      '<div class="tl-bar-col"><div class="tl-bar-fill" style="height:' + altPct + '%"></div></div>' +
+      '<span class="tl-year-lbl">' + ano + '</span>';
+    btn.onclick = () => selecionarAnoTimeline(ano, false);
+    track.appendChild(btn);
+  });
+
+  abrirModal('modalTimeline');
+  const inicial = (timelineAnoAtual && timelinePorAno[timelineAnoAtual]) ? timelineAnoAtual : picoAno;
+  selecionarAnoTimeline(inicial, false, true);
+}
+
+function renderTimelineDecadas(anos) {
+  const decBox = document.getElementById('tlDecades');
+  decBox.innerHTML = '';
+  const grupos = [];
+  const mapa = {};
+  anos.forEach(a => {
+    const chave = a < 1980 ? 'ant' : String(Math.floor(a / 10) * 10);
+    const label = a < 1980 ? '≤ 1979' : (chave + 's');
+    if (!mapa[chave]) {
+      mapa[chave] = { chave, label, primeiroAno: a, total: 0 };
+      grupos.push(mapa[chave]);
+    }
+    mapa[chave].total += timelinePorAno[a].length;
+  });
+
+  grupos.forEach(g => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pill';
+    b.setAttribute('data-decada', g.chave);
+    b.textContent = g.label + ' (' + g.total + ')';
+    b.onclick = () => pularDecadaTimeline(g.chave, g.primeiroAno);
+    decBox.appendChild(b);
+  });
+}
+
+function pularDecadaTimeline(chave, primeiroAno) {
+  selecionarAnoTimeline(primeiroAno, false, true);
+  document.querySelectorAll('#tlDecades .pill').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-decada') === chave);
+  });
+}
+
+function selecionarAnoTimeline(ano, expandir, rolar) {
+  const lista = timelinePorAno[ano] || [];
+  timelineAnoAtual = ano;
+
+  document.querySelectorAll('#tlTrack .tl-node').forEach(n => {
+    const ativo = Number(n.getAttribute('data-ano')) === ano;
+    n.classList.toggle('active', ativo);
+    if (ativo && rolar && n.scrollIntoView) {
+      setTimeout(() => n.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }), 40);
+    }
+  });
+
+  const decChave = ano < 1980 ? 'ant' : String(Math.floor(ano / 10) * 10);
+  document.querySelectorAll('#tlDecades .pill').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-decada') === decChave);
+  });
+
+  const panel = document.getElementById('tlPanel');
+  const LIMITE = 6;
+  const visiveis = expandir ? lista : lista.slice(0, LIMITE);
+  const lidosAno = lista.filter(l => l.status === 'lido').length;
+
+  panel.innerHTML =
+    '<div class="tl-panel-head">' +
+      '<div class="tl-panel-title">Publicados em ' + ano + '</div>' +
+      '<span class="tag">' + lista.length + (lista.length === 1 ? ' obra' : ' obras') + ' • ' + lidosAno + ' lida(s)</span>' +
+    '</div>' +
+    '<div class="tl-books-grid" id="tlBooksGrid"></div>';
+
+  const grid = document.getElementById('tlBooksGrid');
+  visiveis.forEach(l => {
+    const row = document.createElement('div');
+    row.className = 'meta-book-item';
+    row.onclick = () => { fecharModal('modalTimeline'); abrirModalLivro(l); };
+
+    const meta = [l.autor];
+    if (l.status === 'lido') meta.push(l.termino ? ('Lido em ' + l.termino) : ('Lido • ' + (l.aba || '')));
+    else if (l.status === 'lendo') meta.push('Lendo agora');
+    else meta.push('Na fila');
+
+    const left = document.createElement('div');
+    left.style.minWidth = '0';
+    left.innerHTML =
+      '<div class="meta-book-title">' + (l.bibVida ? '🏆 ' : '') + escapeHtml(l.titulo) + '</div>' +
+      '<div class="meta-book-meta">' + escapeHtml(meta.filter(Boolean).join(' • ')) + '</div>';
+    row.appendChild(left);
+
+    const right = document.createElement('span');
+    if (l.status === 'lido' && l.nota >= 1 && l.nota <= 5) {
+      right.className = 'cat-stars';
+      right.textContent = '★'.repeat(l.nota);
+    } else if (l.status === 'lendo') {
+      right.className = 'tag tag-lendo';
+      right.textContent = 'Lendo';
+    } else if (l.status === 'pendente') {
+      right.className = 'tag tag-pend';
+      right.textContent = 'Fila';
+    } else {
+      right.className = 'tag';
+      right.textContent = '✓';
+    }
+    row.appendChild(right);
+    grid.appendChild(row);
+  });
+
+  if (lista.length > LIMITE) {
+    const btnExp = document.createElement('button');
+    btnExp.type = 'button';
+    btnExp.className = 'btn-pill atlas-more-btn';
+    btnExp.textContent = expandir
+      ? 'Recolher lista de ' + ano
+      : ('Ver todos os ' + lista.length + ' livros publicados em ' + ano);
+    btnExp.onclick = () => selecionarAnoTimeline(ano, !expandir, false);
+    panel.appendChild(btnExp);
+  }
+}
+
+/* --- VITRINE BIBLIOTECA DA VIDA --- */
+function abrirModalBibVida() {
+  if (!dadosGlobais) return;
+  const todos = dadosGlobais.livros || [];
+  const totalLidos = todos.filter(l => l.status === 'lido').length;
+  const favoritos = todos
+    .filter(l => l.bibVida)
+    .sort((a, b) => chaveOrdemLeitura(b).localeCompare(chaveOrdemLeitura(a)));
+
+  const pct = totalLidos > 0 ? ((favoritos.length / totalLidos) * 100).toFixed(1).replace('.', ',') : '0';
+  document.getElementById('bvSub').textContent = favoritos.length
+    ? (favoritos.length + (favoritos.length === 1 ? ' obra inesquecível' : ' obras inesquecíveis') + ' — ' + pct + '% das suas leituras concluídas.')
+    : 'Nenhuma obra marcada na Biblioteca da Vida ainda.';
+
+  const listEl = document.getElementById('bvList');
+  listEl.innerHTML = '';
+
+  if (!favoritos.length) {
+    listEl.innerHTML = '<div class="meta-empty">Marque um livro como <strong>🏆 Biblioteca da Vida</strong> na avaliação para eternizá-lo aqui.</div>';
+    abrirModal('modalBibVida');
+    return;
+  }
+
+  favoritos.forEach(l => {
+    const card = document.createElement('div');
+    card.className = 'bv-card';
+    card.onclick = () => { fecharModal('modalBibVida'); abrirModalLivro(l); };
+
+    if (l.capa) {
+      const img = document.createElement('img');
+      img.className = 'bv-cover';
+      img.src = l.capa;
+      img.alt = l.titulo || '';
+      img.loading = 'lazy';
+      img.onerror = function() {
+        const ph = document.createElement('div');
+        ph.className = 'bv-cover-ph';
+        ph.textContent = '🏆';
+        this.replaceWith(ph);
+      };
+      card.appendChild(img);
+    } else {
+      const ph = document.createElement('div');
+      ph.className = 'bv-cover-ph';
+      ph.textContent = '🏆';
+      card.appendChild(ph);
+    }
+
+    const body = document.createElement('div');
+    body.className = 'bv-body';
+    const meta = [l.autor];
+    if (l.nacionalidade && l.nacionalidade !== '?') meta.push(l.nacionalidade);
+    if (l.termino) meta.push('Lido em ' + l.termino);
+    else if (l.aba) meta.push(l.aba);
+    if (l.nota >= 1 && l.nota <= 5) meta.push('★'.repeat(l.nota));
+
+    body.innerHTML =
+      '<div class="bv-title">' + escapeHtml(l.titulo) + '</div>' +
+      '<div class="bv-meta">' + escapeHtml(meta.filter(Boolean).join(' • ')) + '</div>' +
+      (l.oQueAmpliou ? '<div class="bv-note">“' + escapeHtml(l.oQueAmpliou) + '”</div>' : '');
+
+    card.appendChild(body);
+    listEl.appendChild(card);
+  });
+
+  abrirModal('modalBibVida');
+}
+
+function filtrarEstantePorBibVida() {
+  fecharModal('modalBibVida');
+  setStatusFiltro('bibvida');
+  const el = document.getElementById('mainContent');
+  if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 /* ================= MODO NOTURNO ================= */
 const STORAGE_TEMA = 'bib_vida_tema_v1';
 const _corTemaClaro = (document.querySelector('meta[name="theme-color"]') || {}).content || '#f6f1ea';
@@ -3223,6 +4237,9 @@ function aplicarTema(tema) {
   if (typeof Chart !== 'undefined') {
     Chart.defaults.color = escuro ? '#cfc4b8' : '#574e46';
     Chart.defaults.borderColor = escuro ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
+  }
+  if (typeof desenharGloboAtlas === 'function' && document.getElementById('modalAtlas') && document.getElementById('modalAtlas').classList.contains('open')) {
+    desenharGloboAtlas();
   }
 }
 
